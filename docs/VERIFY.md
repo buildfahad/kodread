@@ -15,6 +15,7 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Failed
 
 ## Verified
+- VERIFIED · deploy · live GitHub Pages site: EPUB suite (sanitising, split listing 10/20/30, Python, search, highlight + bookmark after reload) and Learning Go p.120 `2 1` + p.121 `>>>` · Playwright against https://buildfahad.github.io/kodread/ · D1
 - VERIFIED · go · Learning Go p.120–121 program prints `2 1` via Compiler Explorer · Playwright, 29 s · D1
 - VERIFIED · python · `>>>` transcript on p.121 matches the book · Playwright · D3
 - VERIFIED · terminal · ch.1 flow mkdir/cd/go mod init/go build/./hello_world + git init/add/commit/log/status · Playwright · D2
