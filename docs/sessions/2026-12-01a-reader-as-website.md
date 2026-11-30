@@ -7,7 +7,7 @@ status: active
 tags: [reader, website, terminal, epub, annotations]
 files: [index.html, reader.js, reader.css, sandbox.js, lib/runners.js, lib/shell.js, lib/vfs.js, lib/bookcode.js, lib/flowdoc.js, lib/flowview.js, lib/annotate.js, lib/darkpage.js, tools/go-relay.js, README.md]
 decisions: [D1, D2, D3]
-summary: "split out of the private Boot.dev extension; runs with no server; simulated bash + real git + go; EPUB/MD/HTML/TXT; search, bookmarks, highlights, themes"
+summary: "static website, no server; simulated bash + git + go; EPUB/MD/HTML/TXT; search, bookmarks, highlights, themes"
 ---
 
 ## 2026-12-01 — Forge Reader becomes a static website

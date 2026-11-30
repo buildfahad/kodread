@@ -13,4 +13,4 @@ D3 · 2026-12-01 · EPUB/MD/HTML/TXT render as sanitised chapters in one column;
 
 ## Sessions (newest first)
 
-2026-12-01a · 2026-12-01 · split out of the private Boot.dev extension; runs with no server; simulated bash + real git + go; EPUB/MD/HTML/TXT; search, bookmarks, highlights, themes · #reader #website #terminal #epub #annotations · index.html reader.js reader.css +11
+2026-12-01a · 2026-12-01 · static website, no server; simulated bash + git + go; EPUB/MD/HTML/TXT; search, bookmarks, highlights, themes · #reader #website #terminal #epub #annotations · index.html reader.js reader.css +11
