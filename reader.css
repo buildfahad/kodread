@@ -266,3 +266,10 @@ body:not(.theme-dark) .flow-col pre code span[style] { color: #57606a !important
 #panel.viewing-original .ed { box-shadow: inset 3px 0 0 var(--accent); }
 #panel.viewing-original .ed .ta { caret-color: transparent; }
 #panel.term-only .p-tabs, #panel.term-only .p-split { display: none; }
+
+/* terminal: output and the prompt line scroll together, prompt follows the last line */
+#p-console { flex: 1 1 45%; min-height: 80px; overflow: auto; background: #12131a; padding: 10px 12px 14px; font: 13px/1.45 var(--mono); cursor: text; }
+#p-console #p-out { flex: none; min-height: 0; margin: 0; padding: 0; overflow: visible; background: transparent; }
+#p-console #p-term { display: flex; padding: 0; background: transparent; border: 0; font: inherit; }
+#p-console #p-term[hidden] { display: none; }
+#panel.term-only #p-console { flex: 1 1 auto; }

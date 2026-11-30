@@ -438,6 +438,7 @@ async function contextFor(full, lang) {
 
 // ======================================================== code panel
 const panel = $("#panel"), ta = $("#panel .ta"), hl = $("#panel .hl"), gutter = $("#panel .gutter"), activeLine = $("#panel .active");
+const consoleEl = $("#p-console");
 const outEl = $("#p-out"), notesEl = $("#p-notes"), langSel = $("#p-lang"), runBtn = $("#p-run"), stopBtn = $("#p-stop");
 let active = null; // { full, lang, repl, code, notes, key }
 
@@ -486,7 +487,7 @@ function out(kind, text) {
   s.className = kind;
   s.textContent = text;
   outEl.appendChild(s);
-  outEl.scrollTop = outEl.scrollHeight;
+  consoleEl.scrollTop = consoleEl.scrollHeight;
 }
 const clearOut = () => (outEl.textContent = "");
 
@@ -691,6 +692,7 @@ async function run() {
     sh.cwd = dir; sh.env.PWD = dir;
     await sh.fs.writeFile("/home/reader/.kodread_cwd", dir);
     termEcho(sh, RUN_CMD[lang] || `run ${file}`);
+    busy(true);
     if (lang === "go") code = await runGoBlock(termOut, sh, dir);
     else if (remote) code = await runRemote(lang, termOut);
     else {
@@ -708,6 +710,7 @@ async function run() {
   sh.last = code === "killed" ? 130 : Number(code) || 0;
   termPrompt.textContent = sh.prompt();
   updateCwd();
+  busy(false);
   running = false;
   runBtn.disabled = false;
   stopBtn.hidden = true;
@@ -803,14 +806,20 @@ function termOut(kind, text) {
   if (text.includes("\x0c")) { clearOut(); text = text.replace(/\x0c/g, ""); if (!text) return; }
   out(kind === "info" ? "info" : kind, text);
 }
+function busy(on) {
+  termRow.hidden = on;
+  termInput.disabled = on;
+  if (!on) consoleEl.scrollTop = consoleEl.scrollHeight;
+}
 async function termRun(line) {
   const sh = await ensureShell();
   termEcho(sh, line);
   if (line.trim()) sh.history.push(line);
-  await sh.run(line, termOut);
+  busy(true);
+  try { await sh.run(line, termOut); } finally { busy(false); }
   termPrompt.textContent = sh.prompt();
   updateCwd();
-  outEl.scrollTop = outEl.scrollHeight;
+  consoleEl.scrollTop = consoleEl.scrollHeight;
 }
 // Book shell blocks mix commands ("$ go run .") and their output: run only the commands.
 function shellCommands(text) {
@@ -833,7 +842,8 @@ async function runShellBlock() {
   runBtn.disabled = false;
   termInput.focus();
 }
-$("#p-out").addEventListener("mouseup", () => { if (!getSelection().toString()) termInput.focus(); });
+// click anywhere in the terminal to type at the prompt (unless you're selecting text)
+consoleEl.addEventListener("mouseup", () => { if (!getSelection().toString() && !termRow.hidden) termInput.focus({ preventScroll: true }); });
 const termHist = { i: -1 };
 termInput.addEventListener("keydown", async (e) => {
   if (e.key === "Enter") {
@@ -841,8 +851,7 @@ termInput.addEventListener("keydown", async (e) => {
     const line = termInput.value;
     termInput.value = "";
     termHist.i = -1;
-    termInput.disabled = true;
-    try { await termRun(line); } finally { termInput.disabled = false; termInput.focus(); }
+    try { await termRun(line); } finally { termInput.focus({ preventScroll: true }); }
   } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
     e.preventDefault();
     const h = shell?.history || [];
