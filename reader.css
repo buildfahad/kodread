@@ -145,7 +145,7 @@ body.dark .textLayer ::selection { background: rgba(124, 160, 255, .35); }
 #panel.term-only .ed, #panel.term-only #p-notes, #panel.term-only #p-lang, #panel.term-only #p-run, #panel.term-only #p-original, #panel.term-only #p-reset { display: none; }
 #panel.term-only #p-out { flex: 1 1 auto; }
 #p-out .echo { color: var(--ok); }
-body.no-book #btn-term { visibility: visible; }
+body.no-book #btn-term { display: none; }
 
 /* ---------- themes for book pages ---------- */
 body { --paper: #fbfaf7; --ink: #1f2328; --ink2: #57606a; --code-paper: #f3f2ee; --code-ink: #24292f; --link: #b34b14; }
@@ -236,7 +236,7 @@ mark.search-hit { background: rgba(255, 140, 0, .5); color: inherit; animation: 
 #set-relay { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 #settings .side-hint { padding: 0; }
 #settings code { font-family: var(--mono); font-size: 11px; }
-body.no-book #btn-bm, body.no-book #btn-settings { visibility: hidden; }
+body.no-book #btn-bm, body.no-book #btn-settings { display: none; }
 #panel[hidden], #toc[hidden] { display: none; }
 /* rainbow brackets are too pale on light paper */
 body:not(.theme-dark) .flow-col pre code span[style] { color: #57606a !important; }
