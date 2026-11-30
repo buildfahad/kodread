@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forge Reader</title>
+  <meta name="description" content="Read coding books (PDF, EPUB) and run their examples in your browser.">
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="vendor/pdfjs/layers.css">
+  <link rel="stylesheet" href="reader.css">
+</head>
+<body>
+  <header id="bar">
+    <button id="btn-home" class="logo" title="Library"><img src="icons/icon-32.png" alt=""><span>Forge Reader</span></button>
+    <button id="btn-toc" class="ib" title="Contents (T)">☰</button>
+    <div id="book-title"></div>
+    <div class="spacer"></div>
+    <div id="pager" class="group">
+      <button id="btn-prev" class="ib" title="Previous page">‹</button>
+      <input id="page-input" type="text" inputmode="numeric" aria-label="Page"><span id="page-count"></span>
+      <button id="btn-next" class="ib" title="Next page">›</button>
+    </div>
+    <div class="group">
+      <button id="btn-zoom-out" class="ib" title="Zoom out (Ctrl -)">−</button>
+      <button id="btn-zoom" class="zoom" title="Fit width">100%</button>
+      <button id="btn-zoom-in" class="ib" title="Zoom in (Ctrl +)">+</button>
+    </div>
+    <button id="btn-term" class="ib" title="Terminal (simulated bash, git, go)">⌨</button>
+    <button id="btn-night" class="ib" title="Dark pages">◐</button>
+    <button id="btn-open" class="primary">Open PDF</button>
+    <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+  </header>
+
+  <div id="main">
+    <aside id="toc" hidden><div class="toc-head">Contents</div><div id="toc-tree"></div></aside>
+    <div id="viewer" tabindex="0"></div>
+    <section id="panel" hidden>
+      <div class="resize" title="Drag to resize"></div>
+      <div class="p-head">
+        <div class="p-title"><span id="p-where"></span></div>
+        <select id="p-lang" title="Language"></select>
+        <button id="p-run" class="run" title="Run (Ctrl+Enter)">▶ Run</button>
+        <button id="p-stop" class="ghost" hidden>■ Stop</button>
+        <button id="p-close" class="ib" title="Close (Esc)">✕</button>
+      </div>
+      <div id="p-notes"></div>
+      <div class="ed mono">
+        <div class="gutter"></div>
+        <div class="code"><div class="active"></div><pre class="hl"></pre><textarea class="ta" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea></div>
+      </div>
+      <div class="p-out-head"><span>Output</span><span class="sp"></span><a id="p-original">book version</a><a id="p-copy">copy</a><a id="p-reset">reset</a><a id="p-clear">clear</a></div>
+      <pre id="p-out"></pre>
+      <div id="p-term" hidden><span id="p-prompt"></span><input id="p-cmd" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Command"></div>
+    </section>
+  </div>
+
+  <div id="home">
+    <div class="home-inner">
+      <img src="icons/icon-128.png" alt="" class="home-logo">
+      <h1>Forge Reader</h1>
+      <p class="sub">Read coding books and run their examples. Code blocks get a ▶ Run button.</p>
+      <div id="drop" tabindex="0">
+        <strong>Drop a PDF here</strong> or <button id="btn-open2" class="primary">choose a file</button>
+        <div class="hint">Books stay on this computer (stored in this browser only).</div>
+      </div>
+      <h2 id="recent-h" hidden>Recent</h2>
+      <ul id="recent"></ul>
+    </div>
+  </div>
+
+  <iframe id="sandbox" src="sandbox.html" sandbox="allow-scripts" hidden></iframe>
+  <script src="vendor/isomorphic-git/isomorphic-git.umd.min.js"></script>
+  <script src="lib/editor.js"></script>
+  <script type="module" src="reader.js"></script>
+</body>
+</html>
