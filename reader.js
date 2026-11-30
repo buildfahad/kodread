@@ -1,10 +1,13 @@
-// Forge Reader — read coding books (PDF) and run their examples.
+// Forge Reader — read coding books (PDF, EPUB, Markdown, HTML, text) and run their examples.
 import * as pdfjsLib from "./vendor/pdfjs/pdf.min.mjs";
 import { detectBlocks, guessLang, replToCode, prepareGo, prepareC, printUnusedGo, continues, joinBlocks, FORMAT_NAMES } from "./lib/bookcode.js";
 import { LANGS, RUNNABLE, ceRun, goRun, goFixImports, goRelay, Sandbox } from "./lib/runners.js";
 import { VFS } from "./lib/vfs.js";
 import { Shell } from "./lib/shell.js";
 import { imageRects, recolor, THEMES } from "./lib/darkpage.js";
+import { formatOf, openFlow } from "./lib/flowdoc.js";
+import { FlowView } from "./lib/flowview.js";
+import { anchor, quoteFromRange, wrapRange, unwrap, findAll, findInText } from "./lib/annotate.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
 
@@ -74,7 +77,9 @@ const detectCache = new Map();  // page number -> Promise<{ blocks }>
 const langVotes = {};
 let bookLang = null;
 let observer = null;
-let dark = false;
+let theme = "light";            // light | sepia | dark
+let kind = null;                // "pdf" | "flow"
+let flow = null;                // FlowView for EPUB / Markdown / HTML / text
 
 const viewer = $("#viewer");
 for (const [id, L] of Object.entries(LANGS)) LANG_NAME[id] = L.name;
@@ -100,10 +105,10 @@ async function showHome() {
   $("#recent-h").hidden = !books.length;
   for (const b of books) {
     const li = document.createElement("li");
-    const pct = b.numPages ? Math.round(((b.lastPage || 1) / b.numPages) * 100) : 0;
+    const pct = b.progress != null ? Math.round(b.progress * 100) : b.numPages ? Math.round(((b.lastPage || 1) / b.numPages) * 100) : 0;
     li.innerHTML = `<div class="t"><b></b><span></span></div><div class="bar2"><i style="width:${pct}%"></i></div><button class="del" title="Remove from library">✕</button>`;
     li.querySelector("b").textContent = b.title || b.name;
-    li.querySelector("span").textContent = `page ${b.lastPage || 1}${b.numPages ? " of " + b.numPages : ""} · ${b.name}`;
+    li.querySelector("span").textContent = `${b.progress != null ? pct + "% read" : `page ${b.lastPage || 1}${b.numPages ? " of " + b.numPages : ""}`} · ${b.name}`;
     li.onclick = async (e) => {
       if (e.target.closest(".del")) {
         e.stopPropagation();
@@ -118,7 +123,10 @@ async function showHome() {
 }
 
 async function addFile(file) {
-  if (!file || !/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return toast("That isn't a PDF.");
+  if (!file) return;
+  const fmt = formatOf(file.name) || (file.type === "application/pdf" ? "pdf" : file.type === "application/epub+zip" ? "epub" : null);
+  if (fmt === "kindle") return toast("Kindle files (MOBI/AZW) can't be read in a browser. Convert to EPUB first, e.g. with Calibre: ebook-convert book.azw3 book.epub", 7000);
+  if (!fmt) return toast("Forge Reader opens PDF, EPUB, Markdown, HTML and text files.", 4000);
   const data = await file.arrayBuffer();
   const id = `${file.name}|${file.size}`;
   const existing = await DB.get(id);
@@ -133,13 +141,22 @@ async function openBook(rec) {
   if (doc) { await doc.destroy().catch(() => {}); doc = null; }
   observer?.disconnect();
   viewer.textContent = "";
+  viewer.classList.remove("flow");
+  pages = [];
+  flow = null;
   detectCache.clear();
   for (const k in langVotes) delete langVotes[k];
   bookLang = rec.lang || null;
   book = rec;
+  book.bookmarks ||= [];
+  book.highlights ||= [];
   $("#home").hidden = true;
   document.body.classList.remove("no-book");
   $("#book-title").textContent = rec.title || rec.name;
+  kind = (formatOf(rec.name) || "pdf") === "pdf" ? "pdf" : "flow";
+  document.body.classList.toggle("is-flow", kind === "flow");
+  renderSidebarLists();
+  if (kind === "flow") return openFlowBook(rec);
 
   doc = await pdfjsLib.getDocument({ data: new Uint8Array(rec.data.slice(0)), isEvalSupported: false }).promise;
   numPages = doc.numPages;
@@ -258,14 +275,14 @@ async function renderPage(p) {
     canvas.height = Math.floor(vp.height * dpr);
     canvas.style.width = `${vp.width}px`;
     canvas.style.height = `${vp.height}px`;
-    if (dark) canvas.style.visibility = "hidden"; // shown once recoloured: no white flash
+    if (theme !== "light") canvas.style.visibility = "hidden"; // shown once recoloured: no white flash
     p.el.appendChild(canvas);
     p.task = page.render({ canvasContext: canvas.getContext("2d"), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null, annotationMode: pdfjsLib.AnnotationMode.ENABLE });
     await p.task.promise;
     p.task = null;
     if (g !== gen || p.state !== "rendering") return;
-    if (dark) {
-      try { recolor(canvas, await imageRects(page, vp, dpr, pdfjsLib.OPS), THEMES.dark); }
+    if (theme !== "light") {
+      try { recolor(canvas, await imageRects(page, vp, dpr, pdfjsLib.OPS), THEMES[theme]); }
       catch (e) { console.warn("[forge reader] dark mode", p.num, e); }
       if (g !== gen || p.state !== "rendering") return;
       canvas.style.visibility = "";
@@ -275,6 +292,7 @@ async function renderPage(p) {
     tdiv.className = "textLayer";
     p.el.appendChild(tdiv);
     await new pdfjsLib.TextLayer({ textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }), container: tdiv, viewport: vp }).render();
+    drawPdfHighlights(p);
 
     const anns = await page.getAnnotations({ intent: "display" });
     if (anns.length) {
@@ -479,7 +497,7 @@ function showNotes(notes) {
 
 async function prepare(full, lang) {
   if (lang === "go") {
-    const p = prepareGo(full.text, await contextFor(full, "go"));
+    const p = prepareGo(full.text, full.flow ? flow.contextFor(full, "go") : await contextFor(full, "go"));
     const withImports = goFixImports(p.code);
     if (withImports !== p.code && /^import/m.test(withImports)) p.notes.push("added the <b>imports</b>");
     p.code = withImports;
@@ -491,7 +509,9 @@ async function prepare(full, lang) {
 }
 
 async function openBlock(num, index, autoRun = false) {
-  const full = await fullBlock(num, index);
+  return openFull(await fullBlock(num, index), autoRun);
+}
+async function openFull(full, autoRun = false) {
   const key = storeKey(full);
   const saved = ls.get(key, null);
   let lang = saved?.lang || (full.lang === "text" || full.lang === "shell" ? full.lang : full.lang);
@@ -499,7 +519,7 @@ async function openBlock(num, index, autoRun = false) {
   panel.classList.remove("term-only");
   panel.hidden = false;
   document.body.classList.add("panel-open");
-  $("#p-where").textContent = `Page ${full.startPage}${full.endPage !== full.startPage ? "–" + full.endPage : ""}`;
+  $("#p-where").textContent = whereOf(full);
   langSel.value = LANG_NAME[lang] ? lang : "text";
   setTermMode(lang === "shell");
   clearOut();
@@ -510,7 +530,7 @@ async function openBlock(num, index, autoRun = false) {
       out("info", "Preparing…\n");
       const p = await prepare(full, lang);
       if (active?.full !== full) return;
-      if (full.parts.length > 1) p.notes.unshift(`joined the ${full.parts.length} parts of this listing (${[...new Set(full.parts.map((x) => "p." + x.page))].join(", ")})${full.acrossText ? ", skipping the text between them" : ""}`);
+      if (full.parts.length > 1) p.notes.unshift(`joined the ${full.parts.length} parts of this listing${full.flow ? "" : ` (${[...new Set(full.parts.map((x) => "p." + x.page))].join(", ")})`}${full.acrossText ? ", skipping the text between them" : ""}`);
       active.notes = p.notes;
       setCode(p.code, false);
       showNotes(p.notes);
@@ -530,7 +550,9 @@ async function openBlock(num, index, autoRun = false) {
   ls.set("reader:panel", true);
   if (autoRun && CAN_RUN(langSel.value)) run();
 }
+const whereOf = (full) => (full.flow ? full.where : `Page ${full.startPage}${full.endPage !== full.startPage ? "–" + full.endPage : ""}`);
 function markActive() {
+  if (kind === "flow") return flow?.markActive(active?.full);
   for (const el of viewer.querySelectorAll(".cblock.active")) el.classList.remove("active");
   if (!active?.full?.parts) return;
   for (const { page, index } of active.full.parts) pages[page - 1]?.el.querySelector(`.cblock[data-index="${index}"]`)?.classList.add("active");
@@ -561,12 +583,13 @@ langSel.onchange = async () => {
 $("#p-reset").onclick = async () => {
   if (!active) return;
   try { localStorage.removeItem(active.key); } catch {}
+  if (active.full.flow) return openFull(flow.fullBlock(active.full.id));
   const { startPage, startIndex } = active.full;
   openBlock(startPage, startIndex);
 };
 $("#p-copy").onclick = () => navigator.clipboard.writeText(ta.value).then(() => toast("Copied"), () => toast("Couldn't copy"));
 $("#p-clear").onclick = clearOut;
-$("#p-original").onclick = () => { if (!active) return; clearOut(); out("info", `The book's version (page ${active.full.startPage}):\n\n`); out("stdout", active.full.text + "\n"); };
+$("#p-original").onclick = () => { if (!active) return; clearOut(); out("info", `The book's version (${whereOf(active.full)}):\n\n`); out("stdout", active.full.text + "\n"); };
 
 // resize the panel
 {
@@ -681,6 +704,12 @@ async function ensureShell() {
 // earlier example in that language from the book and save it as that file.
 async function findBookFile(name, lang) {
   lang ||= Object.entries(LANGS).find(([, L]) => name.endsWith("." + L.ext))?.[0];
+  if (lang && kind === "flow" && flow) {
+    const l = flow.previousListing(lang, active?.full?.flow ? active.full.id : null);
+    if (!l) return null;
+    const p = await prepare({ text: l.text, lang, repl: l.repl, id: l.id, parts: l.parts, flow: true, where: l.where }, lang);
+    return { text: p.code, where: l.where };
+  }
   if (!lang || !doc) return null;
   const from = active?.full?.startPage || currentPage;
   for (let n = from; n >= Math.max(1, from - 12); n--) {
@@ -792,6 +821,7 @@ function setCurrent(n) {
   highlightToc();
 }
 viewer.addEventListener("scroll", () => {
+  if (kind === "flow") return onFlowScroll();
   if (!pages.length) return;
   cancelAnimationFrame(viewer._raf);
   viewer._raf = requestAnimationFrame(() => {
@@ -822,15 +852,15 @@ function zoomTo(z) {
   for (const pg of pages) observer.observe(pg.el);
 }
 function updateZoomLabel() { $("#btn-zoom").textContent = fit ? "Fit" : `${Math.round(scale * 100)}%`; }
-$("#btn-zoom-in").onclick = () => zoomTo(scale * 1.15);
-$("#btn-zoom-out").onclick = () => zoomTo(scale / 1.15);
-$("#btn-zoom").onclick = () => zoomTo("fit");
+$("#btn-zoom-in").onclick = () => (kind === "flow" ? fontStep(1) : zoomTo(scale * 1.15));
+$("#btn-zoom-out").onclick = () => (kind === "flow" ? fontStep(-1) : zoomTo(scale / 1.15));
+$("#btn-zoom").onclick = () => (kind === "flow" ? fontStep(0) : zoomTo("fit"));
 window.addEventListener("resize", () => { clearTimeout(zoomTo.t); zoomTo.t = setTimeout(() => fit && doc && zoomTo("fit"), 200); });
 
-async function buildToc() {
+async function buildToc(flowToc = null) {
   const tree = $("#toc-tree");
   tree.textContent = "";
-  const outline = await doc.getOutline().catch(() => null);
+  const outline = flowToc || (await doc.getOutline().catch(() => null));
   const btn = $("#btn-toc");
   btn.disabled = !outline?.length;
   if (!outline?.length) { $("#toc").hidden = true; return; }
@@ -849,7 +879,8 @@ async function buildToc() {
       li.appendChild(row);
       if (it.items?.length) { li.classList.add("closed"); li.appendChild(build(it.items, depth + 1)); }
       tw.onclick = (e) => { e.stopPropagation(); li.classList.toggle("closed"); tw.textContent = li.classList.contains("closed") ? "▸" : "▾"; };
-      row.onclick = () => { if (it.dest) linkService.goToDestination(it.dest); else if (it.url) window.open(it.url, "_blank", "noopener"); };
+      row.onclick = () => { if (it.target && flow) flow.goTo(it.target); else if (it.dest) linkService.goToDestination(it.dest); else if (it.url) window.open(it.url, "_blank", "noopener"); };
+      if (it.target) li.dataset.target = it.target.split("#")[0];
       if (it.dest) resolved.push((async () => {
         try {
           const d = typeof it.dest === "string" ? await doc.getDestination(it.dest) : it.dest;
@@ -867,12 +898,17 @@ async function buildToc() {
   btn.classList.toggle("on", !$("#toc").hidden);
   await Promise.all(resolved);
   highlightToc();
-  if (fit) zoomTo("fit");
+  if (fit && kind === "pdf") zoomTo("fit");
 }
-function highlightToc() {
-  const items = [...document.querySelectorAll("#toc-tree li[data-page]")];
+function highlightToc(chapter) {
   let best = null;
-  for (const li of items) if (+li.dataset.page <= currentPage && (!best || +li.dataset.page >= +best.dataset.page)) best = li;
+  if (kind === "flow") {
+    if (!chapter) return;
+    best = [...document.querySelectorAll("#toc-tree li[data-target]")].reverse().find((li) => li.dataset.target === chapter) || null;
+  } else {
+    const items = [...document.querySelectorAll("#toc-tree li[data-page]")];
+    for (const li of items) if (+li.dataset.page <= currentPage && (!best || +li.dataset.page >= +best.dataset.page)) best = li;
+  }
   for (const li of document.querySelectorAll("#toc-tree li.current")) li.classList.remove("current");
   if (!best) return;
   best.classList.add("current");
@@ -886,41 +922,354 @@ $("#btn-toc").onclick = () => {
   t.hidden = !t.hidden;
   $("#btn-toc").classList.toggle("on", !t.hidden);
   ls.set("reader:toc", !t.hidden);
-  if (fit) zoomTo("fit");
+  if (fit && kind === "pdf") zoomTo("fit");
 };
-// Dark mode: pages are recoloured after rendering (see lib/darkpage.js), so re-render them on toggle.
-function setDark(on) {
-  dark = on;
-  document.body.classList.toggle("dark", on);
-  $("#btn-night").classList.toggle("on", on);
-  $("#btn-night").title = on ? "Light pages" : "Dark pages";
-  ls.set("reader:dark", on);
+// Themes: light, sepia, dark. PDF pages are recoloured after rendering (lib/darkpage.js),
+// reflowable books just restyle. Re-render PDF pages when the theme changes.
+const THEME_ORDER = ["light", "sepia", "dark"];
+function setTheme(t) {
+  theme = THEME_ORDER.includes(t) ? t : "light";
+  for (const x of THEME_ORDER) document.body.classList.toggle("theme-" + x, x === theme);
+  document.body.classList.toggle("dark", theme === "dark");
+  $("#btn-night").classList.toggle("on", theme !== "light");
+  $("#btn-night").title = `Theme: ${theme} (click to change)`;
+  ls.set("reader:theme", theme);
+  for (const b of document.querySelectorAll("[data-theme-btn]")) b.classList.toggle("on", b.dataset.themeBtn === theme);
 }
-$("#btn-night").onclick = () => {
-  setDark(!dark);
-  if (!doc) return;
+function rerenderPdf() {
+  if (kind !== "pdf" || !doc) return;
   gen++;
   for (const pg of pages) if (pg.state) unrender(pg);
   observer.disconnect();
   for (const pg of pages) observer.observe(pg.el);
-};
+}
+$("#btn-night").onclick = () => { setTheme(THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length]); rerenderPdf(); };
 
 // keyboard
 document.addEventListener("keydown", (e) => {
   if (e.target === ta || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") { if (e.key === "Escape" && e.target === ta) ta.blur(); return; }
-  if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+")) { e.preventDefault(); zoomTo(scale * 1.15); }
-  else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); zoomTo(scale / 1.15); }
-  else if ((e.ctrlKey || e.metaKey) && e.key === "0") { e.preventDefault(); zoomTo("fit"); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+")) { e.preventDefault(); $("#btn-zoom-in").click(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); $("#btn-zoom-out").click(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === "0") { e.preventDefault(); $("#btn-zoom").click(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === "f" && book) { e.preventDefault(); showTab("search"); $("#search-q").focus(); }
   else if (e.key === "Escape" && !panel.hidden) closePanel();
-  else if (e.key === "t" && !e.ctrlKey && !e.metaKey && doc) $("#btn-toc").click();
+  else if (e.key === "t" && !e.ctrlKey && !e.metaKey && book) $("#btn-toc").click();
+  else if ((e.key === "ArrowRight" || e.key === "n") && !e.ctrlKey && kind === "flow") viewer.scrollBy({ top: viewer.clientHeight * 0.9, behavior: "smooth" });
+  else if ((e.key === "ArrowLeft" || e.key === "p") && !e.ctrlKey && kind === "flow") viewer.scrollBy({ top: -viewer.clientHeight * 0.9, behavior: "smooth" });
   else if ((e.key === "ArrowRight" || e.key === "n") && doc && !e.ctrlKey) goToPage(currentPage + 1);
   else if ((e.key === "ArrowLeft" || e.key === "p") && doc && !e.ctrlKey) goToPage(currentPage - 1);
+});
+
+// ======================================================== reflowable books (EPUB, Markdown, HTML, text)
+async function openFlowBook(rec) {
+  let fb;
+  try { fb = await openFlow(rec.name, rec.data); }
+  catch (e) { toast(`Couldn't open this book: ${e.message}`, 6000); return showHome(); }
+  doc = null; numPages = 0;
+  const title = fb.title || rec.name.replace(/\.[^.]+$/, "");
+  $("#book-title").textContent = title + (fb.author ? ` · ${fb.author}` : "");
+  document.title = `${title} · Forge Reader`;
+  history.replaceState(null, "", `#b=${encodeURIComponent(rec.id)}`);
+  flow = new FlowView({
+    container: viewer,
+    highlight: (src, lang) => (ForgeEditor.WORDS[lang] ? ForgeEditor.highlight(src, lang) : src.replace(/&/g, "&amp;").replace(/</g, "&lt;")),
+    onRun: { canRun: CAN_RUN, name: (l) => LANG_NAME[l] || l, open: (id, auto) => openFull(flow.fullBlock(id), auto) },
+    onCopy: (text) => navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Couldn't copy")),
+  });
+  flow.show(fb, bookLang);
+  // the book's main language, for weak guesses
+  const top = Object.entries(flow.langVotes || {}).filter(([l]) => RUNNABLE.has(l)).sort((a, b) => b[1] - a[1])[0];
+  if (top && top[1] >= 20) { bookLang = top[0]; }
+  DB.patch(rec.id, { title, lang: bookLang, openedAt: Date.now() });
+  // links inside the book
+  viewer.onclick = (e) => {
+    const a = e.target.closest("a[data-target]");
+    if (a) { e.preventDefault(); flow.goTo(a.dataset.target); }
+  };
+  applyFlowPrefs();
+  applyFlowHighlights();
+  await buildToc(fb.toc);
+  requestAnimationFrame(() => { flow.restore(rec.lastLoc); onFlowScroll(); });
+}
+function onFlowScroll() {
+  if (!flow) return;
+  cancelAnimationFrame(viewer._raf);
+  viewer._raf = requestAnimationFrame(() => {
+    const pct = Math.round(flow.progress() * 100);
+    $("#page-input").value = pct + "%";
+    $("#page-count").textContent = "read";
+    const loc = flow.location();
+    highlightToc(loc?.chapter);
+    clearTimeout(onFlowScroll.t);
+    onFlowScroll.t = setTimeout(() => book && DB.patch(book.id, { lastLoc: loc, progress: flow.progress(), openedAt: Date.now() }), 700);
+  });
+}
+// reading preferences for reflowable books
+function applyFlowPrefs() {
+  const fs = ls.get("reader:fontSize", 19), width = ls.get("reader:measure", 44);
+  document.documentElement.style.setProperty("--flow-fs", fs + "px");
+  document.documentElement.style.setProperty("--flow-measure", width + "em");
+  if (kind === "flow") $("#btn-zoom").textContent = `${fs}px`;
+}
+function fontStep(d) {
+  const loc = flow?.location();
+  const fs = d === 0 ? 19 : Math.max(13, Math.min(30, ls.get("reader:fontSize", 19) + d));
+  ls.set("reader:fontSize", fs);
+  applyFlowPrefs();
+  if (loc) requestAnimationFrame(() => flow.restore(loc));
+}
+
+// ======================================================== sidebar: contents / search / bookmarks / notes
+function showTab(name) {
+  $("#toc").hidden = false;
+  $("#btn-toc").classList.add("on");
+  for (const t of document.querySelectorAll(".side-tabs button")) t.classList.toggle("on", t.dataset.tab === name);
+  for (const pane of document.querySelectorAll(".side-pane")) pane.hidden = pane.dataset.pane !== name;
+}
+for (const t of document.querySelectorAll(".side-tabs button")) t.onclick = () => showTab(t.dataset.tab);
+
+function renderSidebarLists() {
+  // bookmarks
+  const bl = $("#bm-list");
+  bl.textContent = "";
+  for (const bm of book?.bookmarks || []) {
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="t"><b></b><span></span></div><button class="del" title="Remove">✕</button>`;
+    li.querySelector("b").textContent = bm.label;
+    li.querySelector("span").textContent = new Date(bm.at).toLocaleDateString();
+    li.onclick = (e) => {
+      if (e.target.closest(".del")) { book.bookmarks = book.bookmarks.filter((x) => x !== bm); DB.patch(book.id, { bookmarks: book.bookmarks }); return renderSidebarLists(); }
+      if (bm.page) goToPage(bm.page); else if (bm.loc && flow) flow.restore(bm.loc);
+    };
+    bl.appendChild(li);
+  }
+  $("#bm-empty").hidden = !!book?.bookmarks?.length;
+  // highlights & notes
+  const nl = $("#notes-list");
+  nl.textContent = "";
+  for (const h of book?.highlights || []) {
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="t"><q></q><span class="note"></span><span class="where"></span></div><button class="del" title="Delete highlight">✕</button>`;
+    li.querySelector("q").textContent = h.quote.exact.length > 140 ? h.quote.exact.slice(0, 140) + "…" : h.quote.exact;
+    li.querySelector(".note").textContent = h.note || "";
+    li.querySelector(".where").textContent = h.page ? `p.${h.page}` : flow?.chapterTitle(h.chapter) || "";
+    li.style.setProperty("--hl", HL_COLORS[h.color] || HL_COLORS.yellow);
+    li.onclick = (e) => {
+      if (e.target.closest(".del")) return deleteHighlight(h);
+      goToHighlight(h);
+    };
+    nl.appendChild(li);
+  }
+  $("#notes-empty").hidden = !!book?.highlights?.length;
+}
+$("#btn-bm").onclick = () => {
+  if (!book) return;
+  let bm;
+  if (kind === "pdf") bm = { page: currentPage, label: `Page ${currentPage}${tocLabel() ? " · " + tocLabel() : ""}`, at: Date.now() };
+  else { const loc = flow.location(); bm = { loc, label: `${flow.chapterTitle(loc?.chapter)} · ${Math.round(flow.progress() * 100)}%`, at: Date.now() }; }
+  const dup = book.bookmarks.find((x) => (bm.page ? x.page === bm.page : x.loc?.chapter === bm.loc?.chapter && Math.abs((x.loc?.frac || 0) - (bm.loc?.frac || 0)) < 0.02));
+  if (dup) { book.bookmarks = book.bookmarks.filter((x) => x !== dup); toast("Bookmark removed"); }
+  else { book.bookmarks.push(bm); toast("Bookmarked"); }
+  DB.patch(book.id, { bookmarks: book.bookmarks });
+  renderSidebarLists();
+};
+const tocLabel = () => document.querySelector("#toc-tree li.current > div span:last-child")?.textContent || "";
+
+// ---------- search
+let searchT = 0;
+$("#search-q").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); e.stopPropagation(); });
+$("#search-go").onclick = runSearch;
+const textCache = new Map();
+async function runSearch() {
+  const q = $("#search-q").value.trim();
+  const list = $("#search-list");
+  list.textContent = "";
+  clearSearchMarks();
+  if (!q || !book) return;
+  const my = ++searchT;
+  const status = $("#search-status");
+  let total = 0;
+  const add = (label, snippet, go) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="t"><b></b><span></span></div>`;
+    li.querySelector("b").textContent = label;
+    const i = snippet.toLowerCase().indexOf(q.toLowerCase());
+    li.querySelector("span").innerHTML = i < 0 ? escHtml(snippet) : `${escHtml(snippet.slice(0, i))}<mark>${escHtml(snippet.slice(i, i + q.length))}</mark>${escHtml(snippet.slice(i + q.length))}`;
+    li.onclick = go;
+    list.appendChild(li);
+    total++;
+  };
+  if (kind === "flow") {
+    for (const sec of flow.col.querySelectorAll("section.chapter")) {
+      for (const m of findAll(sec, q, 100)) add(flow.chapterTitle(sec.id), m.snippet, () => flashQuote(sec, m));
+      if (total >= 300) break;
+    }
+  } else {
+    for (let n = 1; n <= numPages && my === searchT; n++) {
+      if (!textCache.has(n)) textCache.set(n, (await (await doc.getPage(n)).getTextContent()).items.map((i) => i.str + (i.hasEOL ? "\n" : "")).join(""));
+      for (const m of findInText(textCache.get(n), q, 20)) add(`Page ${n}`, m.snippet, () => { goToPage(n); waitPageText(n).then((tl) => tl && flashQuote(tl, m, pages[n - 1].el)); });
+      if (n % 20 === 0) status.textContent = `Searching… page ${n} of ${numPages}`;
+      if (total >= 300) break;
+    }
+  }
+  if (my === searchT) status.textContent = total ? `${total >= 300 ? "300+" : total} result${total === 1 ? "" : "s"}` : "No results";
+}
+const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+let searchMarks = [];
+function clearSearchMarks() { unwrap(searchMarks); searchMarks = []; for (const el of viewer.querySelectorAll(".hl-box.search")) el.remove(); }
+function flashQuote(root, quote, pageEl = null) {
+  clearSearchMarks();
+  const r = anchor(root, quote);
+  if (!r) return;
+  if (pageEl) { drawBoxes(pageEl, r, "search"); r.startContainer.parentElement?.scrollIntoView({ block: "center" }); return; }
+  searchMarks = wrapRange(r, { class: "search-hit" });
+  searchMarks[0]?.scrollIntoView({ block: "center" });
+}
+function waitPageText(n) {
+  return new Promise((res) => {
+    let tries = 0;
+    const t = setInterval(() => {
+      const tl = pages[n - 1]?.el.querySelector(".textLayer");
+      if ((tl && tl.childElementCount) || ++tries > 60) { clearInterval(t); res(tl); }
+    }, 100);
+  });
+}
+
+// ---------- highlights & notes
+const HL_COLORS = { yellow: "rgba(255, 214, 64, .45)", green: "rgba(110, 220, 140, .4)", blue: "rgba(110, 170, 255, .4)", pink: "rgba(255, 120, 180, .4)" };
+const hlUi = $("#hl-ui"), notePop = $("#note-pop");
+// where a selection lives: a PDF text layer or a book chapter
+function selectionRoot(sel) {
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  const el = (r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement);
+  const tl = el?.closest(".textLayer");
+  if (tl) return { root: tl, page: +tl.closest(".page").dataset.num, range: r };
+  const sec = el?.closest("section.chapter");
+  if (sec && !el.closest("pre")) return { root: sec, chapter: sec.id, range: r };
+  if (sec) return { root: sec, chapter: sec.id, range: r };
+  return null;
+}
+document.addEventListener("selectionchange", () => {
+  clearTimeout(hlUi._t);
+  hlUi._t = setTimeout(() => {
+    const where = selectionRoot(getSelection());
+    if (!where || !book || !where.range.toString().trim()) { hlUi.hidden = true; return; }
+    const rect = where.range.getBoundingClientRect();
+    hlUi.hidden = false;
+    hlUi.style.left = `${Math.max(8, Math.min(window.innerWidth - hlUi.offsetWidth - 8, rect.left + rect.width / 2 - hlUi.offsetWidth / 2))}px`;
+    hlUi.style.top = `${Math.max(56, rect.top - hlUi.offsetHeight - 8)}px`;
+    hlUi._where = where;
+  }, 180);
+});
+hlUi.addEventListener("mousedown", (e) => e.preventDefault()); // keep the selection
+for (const b of hlUi.querySelectorAll("[data-color]")) b.onclick = () => createHighlight(b.dataset.color, false);
+$("#hl-note").onclick = () => createHighlight("yellow", true);
+$("#hl-copy").onclick = () => { const t = hlUi._where?.range.toString(); if (t) navigator.clipboard.writeText(t).then(() => toast("Copied")); hlUi.hidden = true; };
+
+function createHighlight(color, withNote) {
+  const where = hlUi._where;
+  if (!where) return;
+  const quote = quoteFromRange(where.root, where.range);
+  const h = { id: Math.random().toString(36).slice(2, 10), color, note: "", quote, at: Date.now(), ...(where.page ? { page: where.page } : { chapter: where.chapter }) };
+  book.highlights.push(h);
+  DB.patch(book.id, { highlights: book.highlights });
+  getSelection().removeAllRanges();
+  hlUi.hidden = true;
+  if (kind === "pdf") drawPdfHighlights(pages[h.page - 1]); else applyFlowHighlight(h);
+  renderSidebarLists();
+  if (withNote) openNote(h);
+}
+function deleteHighlight(h) {
+  book.highlights = book.highlights.filter((x) => x !== h);
+  DB.patch(book.id, { highlights: book.highlights });
+  if (kind === "pdf") drawPdfHighlights(pages[h.page - 1]); else unwrap([...viewer.querySelectorAll(`mark.hl[data-hl="${h.id}"]`)]);
+  notePop.hidden = true;
+  renderSidebarLists();
+}
+function goToHighlight(h) {
+  if (h.page) { goToPage(h.page); return; }
+  viewer.querySelector(`mark.hl[data-hl="${h.id}"]`)?.scrollIntoView({ block: "center" });
+}
+// PDF: highlights are boxes over the text layer, rebuilt whenever the page renders
+function drawBoxes(pageEl, range, cls, h) {
+  const pr = pageEl.getBoundingClientRect();
+  let layer = pageEl.querySelector(".hl-layer");
+  if (!layer) { layer = document.createElement("div"); layer.className = "hl-layer"; pageEl.appendChild(layer); }
+  for (const r of range.getClientRects()) {
+    if (r.width < 1 || r.height < 1) continue;
+    const box = document.createElement("div");
+    box.className = "hl-box " + cls;
+    Object.assign(box.style, { left: `${r.left - pr.left}px`, top: `${r.top - pr.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    if (h) { box.dataset.hl = h.id; box.style.background = HL_COLORS[h.color] || HL_COLORS.yellow; if (h.note) box.classList.add("has-note"); box.onclick = (e) => { e.stopPropagation(); openNote(h, box); }; }
+    layer.appendChild(box);
+  }
+}
+function drawPdfHighlights(p) {
+  if (!p) return;
+  p.el.querySelector(".hl-layer")?.remove();
+  const tl = p.el.querySelector(".textLayer");
+  if (!tl) return;
+  for (const h of book?.highlights || []) if (h.page === p.num) { const r = anchor(tl, h.quote); if (r) drawBoxes(p.el, r, "mine", h); }
+}
+// reflowable: highlights are <mark> elements in the text
+function applyFlowHighlight(h) {
+  const sec = viewer.querySelector(`section.chapter#${CSS.escape(h.chapter)}`);
+  const r = sec && anchor(sec, h.quote);
+  if (!r) return;
+  for (const m of wrapRange(r, { class: "hl" + (h.note ? " has-note" : ""), "data-hl": h.id })) {
+    m.style.background = HL_COLORS[h.color] || HL_COLORS.yellow;
+    m.onclick = (e) => { e.stopPropagation(); openNote(h, m); };
+  }
+}
+function applyFlowHighlights() { for (const h of book?.highlights || []) applyFlowHighlight(h); }
+
+function openNote(h, anchorEl) {
+  notePop.hidden = false;
+  const r = (anchorEl || viewer.querySelector(`[data-hl="${h.id}"]`))?.getBoundingClientRect() || { left: 200, bottom: 200 };
+  notePop.style.left = `${Math.max(8, Math.min(window.innerWidth - 330, r.left))}px`;
+  notePop.style.top = `${Math.min(window.innerHeight - 220, r.bottom + 8)}px`;
+  $("#note-quote").textContent = h.quote.exact.length > 160 ? h.quote.exact.slice(0, 160) + "…" : h.quote.exact;
+  const ta2 = $("#note-text");
+  ta2.value = h.note || "";
+  ta2.focus();
+  notePop._h = h;
+}
+$("#note-save").onclick = () => {
+  const h = notePop._h;
+  if (!h) return;
+  h.note = $("#note-text").value.trim();
+  DB.patch(book.id, { highlights: book.highlights });
+  for (const el of viewer.querySelectorAll(`[data-hl="${h.id}"]`)) el.classList.toggle("has-note", !!h.note);
+  notePop.hidden = true;
+  renderSidebarLists();
+};
+$("#note-del").onclick = () => notePop._h && deleteHighlight(notePop._h);
+$("#note-close").onclick = () => (notePop.hidden = true);
+$("#note-text").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#note-save").click(); if (e.key === "Escape") notePop.hidden = true; });
+
+// ---------- settings
+$("#btn-settings").onclick = () => {
+  const pop = $("#settings");
+  pop.hidden = !pop.hidden;
+  $("#set-relay").value = goRelay.url;
+  $("#set-fs").textContent = ls.get("reader:fontSize", 19) + "px";
+  $("#set-measure").value = ls.get("reader:measure", 44);
+};
+for (const b of document.querySelectorAll("[data-theme-btn]")) b.onclick = () => { setTheme(b.dataset.themeBtn); rerenderPdf(); };
+$("#set-fs-down").onclick = () => { fontStep(-1); $("#set-fs").textContent = ls.get("reader:fontSize", 19) + "px"; };
+$("#set-fs-up").onclick = () => { fontStep(1); $("#set-fs").textContent = ls.get("reader:fontSize", 19) + "px"; };
+$("#set-measure").oninput = (e) => { ls.set("reader:measure", +e.target.value); applyFlowPrefs(); };
+$("#set-relay").onchange = (e) => { goRelay.url = e.target.value.trim(); toast(goRelay.url ? "Go builds will use your Go Playground relay" : "Go builds will use Compiler Explorer"); };
+document.addEventListener("mousedown", (e) => {
+  if (!$("#settings").hidden && !e.target.closest("#settings, #btn-settings")) $("#settings").hidden = true;
+  if (!notePop.hidden && !e.target.closest("#note-pop, .hl-box, mark.hl")) notePop.hidden = true;
 });
 
 // ======================================================== opening files
 $("#btn-open").onclick = $("#btn-open2").onclick = () => $("#file").click();
 $("#file").onchange = (e) => { addFile(e.target.files[0]); e.target.value = ""; };
-$("#btn-home").onclick = () => { if (doc) { doc.destroy(); doc = null; } closePanel(); viewer.textContent = ""; showHome(); };
+$("#btn-home").onclick = () => { if (doc) { doc.destroy(); doc = null; } closePanel(); viewer.textContent = ""; viewer.classList.remove("flow"); kind = null; book = null; flow = null; document.body.classList.remove("is-flow"); showHome(); };
 for (const t of [document.body]) {
   t.addEventListener("dragover", (e) => { e.preventDefault(); $("#drop").classList.add("over"); });
   t.addEventListener("dragleave", (e) => { if (e.target === document.body || e.target.id === "drop") $("#drop").classList.remove("over"); });
@@ -928,7 +1277,8 @@ for (const t of [document.body]) {
 }
 
 // ======================================================== start
-setDark(ls.get("reader:dark", false));
+setTheme(ls.get("reader:theme", ls.get("reader:dark", false) ? "dark" : "light"));
+applyFlowPrefs();
 (async () => {
   const m = location.hash.match(/b=([^&]+)/);
   if (m) {

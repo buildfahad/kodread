@@ -1,0 +1,82 @@
+# Forge Reader
+
+Read coding books in your browser and run their examples.
+
+Open a PDF, EPUB, Markdown, HTML or text file. Every code block gets a **▶ Run** button. The example opens in an editor beside the page, and its output shows underneath. There's also a terminal with a simulated bash, real git, and `go build` / `go run` / `go test`.
+
+It's a static website: no server, no account, no install. Your books, notes and files stay in your browser.
+
+## What it does
+
+**Running examples**
+- **Code blocks are found automatically:**
+  - In PDFs, from the book's monospace font.
+  - In EPUB, Markdown and HTML, from `<pre>` blocks, using the language label publishers attach when there is one.
+- **Many languages, detected automatically:** Go, Python, JavaScript, TypeScript, C, C++, Rust, Java, Kotlin, C#, Swift, Ruby, Dart, Scala, Haskell, Zig, Lua, Perl and SQL. JSON, YAML, HTML, CSS, Dockerfiles and Makefiles are labelled but not run.
+- **Listings split across pages, or by a paragraph of explanation, are joined back together.** The panel says when it did that.
+- **Book fragments are made runnable, and the panel lists what was added:**
+  - **Go:** `package main` and imports are added, and loose statements are wrapped in `main()`. It also borrows functions, types and variables defined in earlier examples, and prints unused variables so they compile.
+  - **C:** common `#include`s and a `main()`.
+  - **Python `>>>` sessions** run like the interactive prompt.
+- **Your edits are saved per example.** "reset" brings back the book's version.
+
+**Terminal** (⌨ button, or ▶ Run on a shell block)
+- **A simulated bash:**
+  - pipes, `&&` / `||`, redirects, variables, `$(…)`, globs
+  - the usual tools: `ls cat grep sed sort uniq wc head tail find tree mkdir cp mv rm`…
+- **Real git:** `init`, `add`, `commit`, `status`, `log`, `diff`, `branch`, `checkout`/`switch`, `merge`, `tag`, `reset`. It's [isomorphic-git](https://isomorphic-git.org) on the same files, with no network.
+- **go:** `mod init`, `build`, `run`, `test`, `fmt`, `vet`. A built program runs with `./name`.
+- **Other languages:** `python3`, `node`, `gcc`, `g++`, `rustc`, `javac`/`java` and more use the same runners as the code panel.
+- **Files come from the book when needed.** When a command needs a file that doesn't exist yet (`go run hello.go`), it's created from the nearest example in the book.
+- **One workspace per book**, kept in your browser.
+
+**Reading**
+- Table of contents, search inside the book, bookmarks.
+- **Highlights in 4 colours with notes:** select text to make one. Highlights stored in the PDF itself show up too, with their notes.
+- **Light, sepia and dark themes.** On PDFs the pages are recoloured, not inverted: text and code keep their colours, photos are left alone, and diagrams on white don't turn into white boxes.
+- Font size and line width for EPUB, Markdown, HTML and text. Zoom for PDFs.
+- Your place in every book is remembered.
+
+## How code runs
+
+| Language | Runs on |
+|---|---|
+| Python | [Pyodide](https://pyodide.org) (CPython in WebAssembly), in your browser |
+| JavaScript, TypeScript | your browser, in a sandboxed frame; TypeScript is type-checked with the real compiler |
+| SQL | SQLite ([sql.js](https://sql.js.org)), in your browser |
+| Go, C, C++, Rust, Java, Kotlin, C#, Swift, Zig, Haskell, Ruby, Dart, Scala, … | [Compiler Explorer](https://godbolt.org) (godbolt.org) |
+
+Compiler Explorer is a free public service: please be considerate. Compiling new Go code there takes 10–30 seconds, and running the same code again is instant.
+
+**Faster Go (optional).** The Go Playground builds in about 1 second, but browsers can't call it from another site. `tools/go-relay.js` is a tiny Cloudflare Worker that relays to it. Deploy it on Cloudflare's free plan, then paste its URL into ⚙ Settings → *Faster Go*.
+
+## Run it
+
+It's plain HTML and JavaScript with no build step. Serve the folder with any static server:
+
+```sh
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+Or host it on GitHub Pages, Netlify or Cloudflare Pages.
+
+## Limits
+
+- **Detection:** finding code in PDFs depends on the book setting code in a monospace font. Scanned books (photos of pages) have no text to find.
+- **Kindle formats (MOBI/AZW):** they can't be read in a browser. Convert them to EPUB first, e.g. with Calibre: `ebook-convert book.azw3 book.epub`.
+- **The terminal is a simulation:**
+  - no network: no `curl`, `git clone`/`push`, `go get`, `pip`/`npm install`
+  - no `if`/`for`/`while` scripts
+  - Go uses the standard library only
+- **Compiled languages need the internet** (Compiler Explorer). Python, JavaScript, TypeScript and SQL download their runtimes from jsDelivr the first time, and the browser usually keeps them cached.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
+
+Bundled libraries keep their own licences in `vendor/`:
+- [PDF.js](https://github.com/mozilla/pdf.js): Apache-2.0
+- [isomorphic-git](https://github.com/isomorphic-git/isomorphic-git): MIT
+- [fflate](https://github.com/101arrowz/fflate): MIT
+- [marked](https://github.com/markedjs/marked): MIT
