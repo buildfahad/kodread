@@ -19,7 +19,7 @@ summary: "the user required git and go build to work at least simulated; v86 ima
   `lib/vfs.js`, a filesystem saved per book in IndexedDB.
 - `git` is isomorphic-git on the same filesystem.
 - `go build/run/test` send files through the runners (D1). `go build` writes a
-  "binary" (a `#!forge-binary` JSON snapshot) that `./name` runs.
+  "binary" (a `#!kodread-binary` JSON snapshot) that `./name` runs.
 - When a command needs a missing source file, it's created from the nearest
   earlier example in the book.
 

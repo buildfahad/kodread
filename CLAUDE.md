@@ -1,4 +1,4 @@
-# Forge Reader — CLAUDE.md
+# Kodread — CLAUDE.md
 
 Durable law. Kept deliberately small: everything that accumulates lives in the
 ledger, so this file does not grow with the project.

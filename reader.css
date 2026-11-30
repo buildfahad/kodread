@@ -106,7 +106,7 @@ body.dark .textLayer ::selection { background: rgba(124, 160, 255, .35); }
 #p-out .echo { color: #8fb4ff; }
 
 /* ---------- home ---------- */
-#home { position: absolute; top: 48px; left: 0; right: 0; bottom: 0; overflow: auto; background: radial-gradient(1200px 600px at 50% -10%, #2a2140 0, transparent 60%), var(--bg); }
+#home { position: absolute; top: 48px; left: 0; right: 0; bottom: 0; overflow: auto; background: var(--bg); }
 #home[hidden] { display: none; }
 .home-inner { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px; text-align: center; }
 .home-logo { width: 84px; height: 84px; }
@@ -240,3 +240,8 @@ body.no-book #btn-bm, body.no-book #btn-settings { visibility: hidden; }
 #panel[hidden], #toc[hidden] { display: none; }
 /* rainbow brackets are too pale on light paper */
 body:not(.theme-dark) .flow-col pre code span[style] { color: #57606a !important; }
+
+/* wordmark */
+.wordmark { font-weight: 750; letter-spacing: -.015em; text-transform: lowercase; }
+.logo .wordmark { font-size: 16px; }
+#home h1.wordmark { font-size: 38px; }

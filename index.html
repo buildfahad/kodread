@@ -3,15 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Forge Reader</title>
+  <title>Kodread</title>
   <meta name="description" content="Read coding books (PDF, EPUB) and run their examples in your browser.">
-  <link rel="icon" href="icons/icon-32.png">
+  <link rel="icon" href="icons/kodread.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/kodread-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/kodread-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1b1e27">
   <link rel="stylesheet" href="vendor/pdfjs/layers.css">
   <link rel="stylesheet" href="reader.css">
 </head>
 <body>
   <header id="bar">
-    <button id="btn-home" class="logo" title="Library"><img src="icons/icon-32.png" alt=""><span>Forge Reader</span></button>
+    <button id="btn-home" class="logo" title="Library"><img src="icons/kodread.svg" alt=""><span class="wordmark">kodread</span></button>
     <button id="btn-toc" class="ib" title="Contents, search, bookmarks, notes (T)">☰</button>
     <div id="book-title"></div>
     <div class="spacer"></div>
@@ -76,8 +80,8 @@
 
   <div id="home">
     <div class="home-inner">
-      <img src="icons/icon-128.png" alt="" class="home-logo">
-      <h1>Forge Reader</h1>
+      <img src="icons/kodread.svg" alt="" class="home-logo">
+      <h1 class="wordmark">kodread</h1>
       <p class="sub">Read coding books and run their examples. Code blocks get a ▶ Run button, and there's a terminal with git and go.</p>
       <div id="drop" tabindex="0">
         <strong>Drop a book here</strong> or <button id="btn-open2" class="primary">choose a file</button>

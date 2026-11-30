@@ -1,4 +1,4 @@
-// Forge Reader — read coding books (PDF, EPUB, Markdown, HTML, text) and run their examples.
+// Kodread — read coding books (PDF, EPUB, Markdown, HTML, text) and run their examples.
 import * as pdfjsLib from "./vendor/pdfjs/pdf.min.mjs";
 import { detectBlocks, guessLang, replToCode, prepareGo, prepareC, printUnusedGo, continues, joinBlocks, FORMAT_NAMES } from "./lib/bookcode.js";
 import { LANGS, RUNNABLE, ceRun, goRun, goFixImports, goRelay, Sandbox } from "./lib/runners.js";
@@ -30,7 +30,7 @@ function toast(msg, ms = 2200) {
 const DB = (() => {
   let dbp = null;
   const open = () => (dbp ||= new Promise((res, rej) => {
-    const r = indexedDB.open("forge-reader", 1);
+    const r = indexedDB.open("kodread", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("books", { keyPath: "id" });
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -126,7 +126,7 @@ async function addFile(file) {
   if (!file) return;
   const fmt = formatOf(file.name) || (file.type === "application/pdf" ? "pdf" : file.type === "application/epub+zip" ? "epub" : null);
   if (fmt === "kindle") return toast("Kindle files (MOBI/AZW) can't be read in a browser. Convert to EPUB first, e.g. with Calibre: ebook-convert book.azw3 book.epub", 7000);
-  if (!fmt) return toast("Forge Reader opens PDF, EPUB, Markdown, HTML and text files.", 4000);
+  if (!fmt) return toast("Kodread opens PDF, EPUB, Markdown, HTML and text files.", 4000);
   const data = await file.arrayBuffer();
   const id = `${file.name}|${file.size}`;
   const existing = await DB.get(id);
@@ -163,7 +163,7 @@ async function openBook(rec) {
   const meta = await doc.getMetadata().catch(() => null);
   const title = (meta?.info?.Title || "").trim() || rec.name.replace(/\.pdf$/i, "");
   $("#book-title").textContent = title;
-  document.title = `${title} · Forge Reader`;
+  document.title = `${title} · Kodread`;
   $("#page-count").textContent = `/ ${numPages}`;
   DB.patch(rec.id, { title, numPages, openedAt: Date.now() });
   history.replaceState(null, "", `#b=${encodeURIComponent(rec.id)}`);
@@ -283,7 +283,7 @@ async function renderPage(p) {
     if (g !== gen || p.state !== "rendering") return;
     if (theme !== "light") {
       try { recolor(canvas, await imageRects(page, vp, dpr, pdfjsLib.OPS), THEMES[theme]); }
-      catch (e) { console.warn("[forge reader] dark mode", p.num, e); }
+      catch (e) { console.warn("[kodread] dark mode", p.num, e); }
       if (g !== gen || p.state !== "rendering") return;
       canvas.style.visibility = "";
     }
@@ -309,7 +309,7 @@ async function renderPage(p) {
     p.state = "done";
   } catch (e) {
     if (e?.name === "RenderingCancelledException") return;
-    console.warn("[forge reader] page", p.num, e);
+    console.warn("[kodread] page", p.num, e);
     p.state = null;
   }
 }
@@ -322,7 +322,7 @@ function getDetect(num) {
       const top = Object.entries(langVotes).sort((a, b) => b[1] - a[1])[0];
       if (top && top[1] >= 20 && top[0] !== bookLang) { bookLang = top[0]; DB.patch(book.id, { lang: bookLang }); }
       return det;
-    }).catch((e) => { console.warn("[forge reader] detect", num, e); return { blocks: [] }; }));
+    }).catch((e) => { console.warn("[kodread] detect", num, e); return { blocks: [] }; }));
   }
   return detectCache.get(num);
 }
@@ -441,10 +441,10 @@ const panel = $("#panel"), ta = $("#panel .ta"), hl = $("#panel .hl"), gutter = 
 const outEl = $("#p-out"), notesEl = $("#p-notes"), langSel = $("#p-lang"), runBtn = $("#p-run"), stopBtn = $("#p-stop");
 let active = null; // { full, lang, repl, code, notes, key }
 
-ForgeEditor.bindKeys(ta, { getLang: () => active?.lang || "text", onRun: () => run(), onSave: () => saveActive(), stopPropagation: false });
+KodreadEditor.bindKeys(ta, { getLang: () => active?.lang || "text", onRun: () => run(), onSave: () => saveActive(), stopPropagation: false });
 
 function paint() {
-  hl.innerHTML = ForgeEditor.highlight(ta.value, active?.lang || "text");
+  hl.innerHTML = KodreadEditor.highlight(ta.value, active?.lang || "text");
   const n = ta.value.split("\n").length;
   if (gutter.dataset.n !== String(n)) { gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n"); gutter.dataset.n = n; }
   sync();
@@ -491,7 +491,7 @@ function out(kind, text) {
 const clearOut = () => (outEl.textContent = "");
 
 function showNotes(notes) {
-  notesEl.innerHTML = notes?.length ? "To make it runnable, Forge " + notes.join("; ") + "." : "";
+  notesEl.innerHTML = notes?.length ? "To make it runnable, Kodread " + notes.join("; ") + "." : "";
   notesEl.classList.toggle("show", !!notes?.length);
 }
 
@@ -538,7 +538,7 @@ async function openFull(full, autoRun = false) {
     } else if (lang === "shell") {
       showNotes([]);
       await ensureShell();
-      out("info", "Terminal commands run in Forge's simulated shell (your browser, no real Linux). Type more below; 'help' lists the commands.\n");
+      out("info", "Terminal commands run in Kodread's simulated shell (your browser, no real Linux). Type more below; 'help' lists the commands.\n");
     } else {
       showNotes([]);
       out("info", "This block doesn't look like code (often it's program output). Pick a language above if you want to run it.\n");
@@ -968,11 +968,11 @@ async function openFlowBook(rec) {
   doc = null; numPages = 0;
   const title = fb.title || rec.name.replace(/\.[^.]+$/, "");
   $("#book-title").textContent = title + (fb.author ? ` · ${fb.author}` : "");
-  document.title = `${title} · Forge Reader`;
+  document.title = `${title} · Kodread`;
   history.replaceState(null, "", `#b=${encodeURIComponent(rec.id)}`);
   flow = new FlowView({
     container: viewer,
-    highlight: (src, lang) => (ForgeEditor.WORDS[lang] ? ForgeEditor.highlight(src, lang) : src.replace(/&/g, "&amp;").replace(/</g, "&lt;")),
+    highlight: (src, lang) => (KodreadEditor.WORDS[lang] ? KodreadEditor.highlight(src, lang) : src.replace(/&/g, "&amp;").replace(/</g, "&lt;")),
     onRun: { canRun: CAN_RUN, name: (l) => LANG_NAME[l] || l, open: (id, auto) => openFull(flow.fullBlock(id), auto) },
     onCopy: (text) => navigator.clipboard.writeText(text).then(() => toast("Copied"), () => toast("Couldn't copy")),
   });

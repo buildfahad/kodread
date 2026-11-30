@@ -1,6 +1,6 @@
-// Forge Reader sandbox — runs inside a sandboxed (opaque-origin) extension iframe.
+// Kodread sandbox — runs inside a sandboxed (opaque-origin) extension iframe.
 //   Python     -> Pyodide (CPython in WebAssembly); pytest for lessons that use it
-//   JavaScript -> real ES modules (blob URLs) + Forge's own unit_test helper
+//   JavaScript -> real ES modules (blob URLs) + Kodread's own unit_test helper
 //   TypeScript -> real TypeScript compiler (type-check like tsc), then as JS
 //   SQL        -> SQLite (sql.js, WebAssembly)
 
@@ -38,7 +38,7 @@ const loadPytest = once(async () => {
 
 const PY_DRIVER = `
 import sys, os, traceback, importlib
-def __forge_setup(files):
+def __kodread_setup(files):
     os.chdir("/home/pyodide")
     if "/home/pyodide" not in sys.path:
         sys.path.insert(0, "/home/pyodide")
@@ -50,8 +50,8 @@ def __forge_setup(files):
             del sys.modules[mod]
     importlib.invalidate_caches()
 
-def __forge_exec(files, order, run_mode):
-    __forge_setup(files)
+def __kodread_exec(files, order, run_mode):
+    __kodread_setup(files)
     g = {"__name__": "__main__", "__builtins__": __builtins__}
     if run_mode:
         g["__RUN__"] = True
@@ -66,7 +66,7 @@ def __forge_exec(files, order, run_mode):
             return 1
     return 0
 
-def __forge_repl(src):
+def __kodread_repl(src):
     # run like the interactive prompt: echo each statement, print expression results
     import ast
     g = {"__name__": "__main__", "__builtins__": __builtins__}
@@ -87,8 +87,8 @@ def __forge_repl(src):
             traceback.print_exception(et, ev, tb.tb_next if tb else None)
     return 0
 
-def __forge_pytest(files, test_files, run_mode):
-    __forge_setup(files)
+def __kodread_pytest(files, test_files, run_mode):
+    __kodread_setup(files)
     import pytest
     args = list(test_files) + ["-s", "-v", "--color=no", "--no-header", "-p", "no:cacheprovider",
                                "-o", "markers=submit: submit-only test cases",
@@ -105,7 +105,7 @@ async function runPython({ files, order, tests, submit, stdin, repl }) {
     py.setStdout({ batched: (s) => { const m = s.match(/^\x1e([\s\S]*)\x1f$/); post(m ? "echo" : "stdout", (m ? m[1] : s) + "\n"); } });
     py.setStderr({ batched: (s) => post("stderr", s + "\n") });
     py.runPython(PY_DRIVER);
-    const fn = py.globals.get("__forge_repl");
+    const fn = py.globals.get("__kodread_repl");
     try { return { code: fn(files[order[0]]), tests: false }; } finally { fn.destroy(); }
   }
   const usesPytest = (tests || []).some((t) => /^\s*(import pytest|from pytest\b)/m.test(files[t] || ""));
@@ -116,7 +116,7 @@ async function runPython({ files, order, tests, submit, stdin, repl }) {
   let i = 0;
   py.setStdin({ stdin: () => (i < lines.length && stdin ? lines[i++] : null) });
   py.runPython(PY_DRIVER);
-  const fn = py.globals.get(usesPytest ? "__forge_pytest" : "__forge_exec");
+  const fn = py.globals.get(usesPytest ? "__kodread_pytest" : "__kodread_exec");
   const pyFiles = py.toPy(files);
   const arg2 = py.toPy(usesPytest ? tests : order);
   try {
@@ -132,7 +132,7 @@ async function runPython({ files, order, tests, submit, stdin, repl }) {
 function unitTestSource(withSubmit) {
   return `
 const withSubmit = ${withSubmit ? "true" : "false"};
-const state = globalThis.__forgeTests;
+const state = globalThis.__kodreadTests;
 let depth = 0;
 const pad = () => "  ".repeat(depth);
 const fmt = (v) => { try { return typeof v === "string" ? JSON.stringify(v) : (JSON.stringify(v) ?? String(v)); } catch { return String(v); } };
@@ -258,15 +258,15 @@ async function runModules(jsFiles, entries, submit) {
   const all = { ...jsFiles, "unit_test.js": unitTestSource(submit) };
   const urls = buildModules(all);
   const nameOf = (s) => String(s).replace(/blob:[^\s)]+/g, (u) => Object.keys(urls).find((n) => urls[n] === u.replace(/:\d+:\d+$/, "").replace(/:\d+$/, "")) || u);
-  globalThis.__forgeTests = { passed: 0, failed: 0, pending: [] };
+  globalThis.__kodreadTests = { passed: 0, failed: 0, pending: [] };
   const realConsole = globalThis.console;
   globalThis.console = makeConsole();
   let code = 0;
   try {
     for (const e of entries) await import(urls[e]);
     // settle async tests (and tests they schedule)
-    for (let i = 0; i < 50 && globalThis.__forgeTests.pending.length; i++) {
-      const p = globalThis.__forgeTests.pending.splice(0);
+    for (let i = 0; i < 50 && globalThis.__kodreadTests.pending.length; i++) {
+      const p = globalThis.__kodreadTests.pending.splice(0);
       await Promise.all(p);
     }
   } catch (e) {
@@ -275,7 +275,7 @@ async function runModules(jsFiles, entries, submit) {
   } finally {
     globalThis.console = realConsole;
   }
-  const t = globalThis.__forgeTests;
+  const t = globalThis.__kodreadTests;
   const ran = t.passed + t.failed;
   if (ran) post("stdout", `\n${t.passed} passed, ${t.failed} failed\n`);
   if (t.failed) code = 1;

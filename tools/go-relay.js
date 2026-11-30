@@ -1,13 +1,13 @@
-// Optional: a tiny relay so Forge Reader can use the Go Playground (~1 s builds)
+// Optional: a tiny relay so Kodread can use the Go Playground (~1 s builds)
 // instead of Compiler Explorer (10–30 s for new Go code).
 //
 // Browsers can't call go.dev directly from another website, so this forwards the
 // request and adds the CORS header. Deploy it as a Cloudflare Worker (free plan):
 //   1. https://dash.cloudflare.com -> Workers & Pages -> Create -> "Hello World" worker
 //   2. Replace its code with this file, Deploy
-//   3. In Forge Reader: Settings -> "Go Playground relay" -> paste the worker URL
+//   3. In Kodread: Settings -> "Go Playground relay" -> paste the worker URL
 //
-// Set ALLOWED_ORIGIN to your Forge Reader site so others can't use your relay.
+// Set ALLOWED_ORIGIN to your Kodread site so others can't use your relay.
 
 const ALLOWED_ORIGIN = "*"; // e.g. "https://<you>.github.io"
 
