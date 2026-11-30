@@ -1,6 +1,6 @@
 // Forge Reader — read coding books (PDF) and run their examples.
 import * as pdfjsLib from "./vendor/pdfjs/pdf.min.mjs";
-import { detectBlocks, guessLang, replToCode, prepareGo, prepareC, printUnusedGo } from "./lib/bookcode.js";
+import { detectBlocks, guessLang, replToCode, prepareGo, prepareC, printUnusedGo, continues, joinBlocks, FORMAT_NAMES } from "./lib/bookcode.js";
 import { LANGS, RUNNABLE, ceRun, goRun, goFixImports, goRelay, Sandbox } from "./lib/runners.js";
 import { VFS } from "./lib/vfs.js";
 import { Shell } from "./lib/shell.js";
@@ -78,6 +78,7 @@ let dark = false;
 
 const viewer = $("#viewer");
 for (const [id, L] of Object.entries(LANGS)) LANG_NAME[id] = L.name;
+Object.assign(LANG_NAME, FORMAT_NAMES, { php: "PHP" });
 // language menu: everything we can run, then plain text
 {
   const sel = $("#p-lang");
@@ -365,59 +366,55 @@ viewer.addEventListener("mousemove", (e) => {
   }
 });
 
-const braceDepth = (t) => {
-  let d = 0;
-  for (const ch of t.replace(/\/\/[^\n]*|#[^\n]*/g, "").replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`/g, "")) { if ("{([".includes(ch)) d++; else if ("})]".includes(ch)) d--; }
-  return d;
-};
-const continues = (a, b) => a.lang !== "text" && a.lang !== "shell" && (braceDepth(a.text) > 0 || (/^\s/.test(b.text) && b.lang !== "text"));
-
-// A block plus its continuations across page breaks.
-async function fullBlock(num, index) {
-  let det = await getDetect(num);
-  let b = det.blocks[index];
-  let text = b.text, startPage = num, startIndex = index, endPage = num;
-  // backwards: this block may continue one from the previous page
-  let cur = b, curPage = num;
-  while (cur.index === 0 && cur.atTop && curPage > 1) {
-    const prev = await getDetect(curPage - 1);
-    const last = prev.blocks[prev.blocks.length - 1];
-    if (!last || !last.atBottom || !continues(last, { text, lang: b.lang })) break;
-    text = last.text + "\n" + text;
-    startPage = curPage - 1; startIndex = last.index;
-    cur = last; curPage--;
-  }
-  // forwards
-  cur = b; curPage = num;
-  let lastDet = det;
-  while (cur.index === lastDet.blocks.length - 1 && cur.atBottom && curPage < numPages) {
-    const next = await getDetect(curPage + 1);
-    const first = next.blocks[0];
-    if (!first || !first.atTop || !continues({ text, lang: b.lang }, first)) break;
-    text = text + "\n" + first.text;
-    endPage = curPage + 1;
-    cur = first; curPage++; lastDet = next;
-  }
-  const g = b.repl ? { lang: "python", repl: true } : guessLang(text, bookLang);
-  const pagesList = [];
-  for (let n = startPage; n <= endPage; n++) pagesList.push(n);
-  return { text, startPage, startIndex, endPage, pages: pagesList, lang: g.lang, repl: !!g.repl, id: `${startPage}:${startIndex}` };
-}
-
-// Nearby blocks (merged across pages) for pulling in definitions.
-async function contextFor(full, lang) {
-  const from = Math.max(1, full.startPage - 10), to = Math.min(numPages, full.endPage + 3);
-  const seq = [];
-  for (let n = from; n <= to; n++) {
+// Code blocks in reading order, grouped into listings: pieces split by a page break or by a
+// paragraph of explanation are joined back together (see continues() in lib/bookcode.js).
+async function listingsAround(fromPage, toPage) {
+  fromPage = Math.max(1, fromPage); toPage = Math.min(numPages, toPage);
+  const listings = [];
+  for (let n = fromPage; n <= toPage; n++) {
     const det = await getDetect(n);
     for (const b of det.blocks) {
-      const prev = seq[seq.length - 1];
-      if (prev && b.index === 0 && b.atTop && prev.page === n - 1 && prev.atBottom && prev.lastOnPage && continues(prev, b)) { prev.text += "\n" + b.text; continue; }
-      seq.push({ text: b.text, page: n, index: b.index, atBottom: b.atBottom, lastOnPage: b.index === det.blocks.length - 1, lang: guessLang(b.text, bookLang).lang });
+      const piece = { ...b, page: n, lastOnPage: b.index === det.blocks.length - 1, lang: b.repl ? "python" : effectiveLang(b) };
+      const prev = listings[listings.length - 1];
+      if (prev) {
+        const last = prev.parts[prev.parts.length - 1];
+        const pageBreak = last.page === n - 1 && last.atBottom && last.lastOnPage && b.index === 0 && b.atTop;
+        const near = n === last.page || n === last.page + 1;
+        const a = { text: prev.text, lang: prev.lang, indent: prev.indent };
+        if ((pageBreak && continues(a, piece)) || (!pageBreak && near && continues(a, piece, { gap: true }))) {
+          prev.text = joinBlocks(a, piece).text;
+          prev.parts.push({ page: n, index: b.index, atBottom: b.atBottom, lastOnPage: piece.lastOnPage });
+          if (!pageBreak) prev.acrossText = true;
+          continue;
+        }
+      }
+      listings.push({ text: b.text, lang: piece.lang, repl: !!b.repl, indent: b.indent, parts: [{ page: n, index: b.index, atBottom: b.atBottom, lastOnPage: piece.lastOnPage }] });
     }
   }
-  const i = seq.findIndex((s) => s.page === full.startPage && s.index === full.startIndex);
-  const pick = (arr) => arr.filter((s) => s.lang === lang).map((s) => ({ text: s.text, where: `p.${s.page}` }));
+  return listings;
+}
+const hasPart = (l, page, index) => l.parts.some((p) => p.page === page && p.index === index);
+
+// A block plus the rest of its listing.
+async function fullBlock(num, index) {
+  const listings = await listingsAround(num - 3, num + 3);
+  const l = listings.find((x) => hasPart(x, num, index)) || { text: (await getDetect(num)).blocks[index].text, parts: [{ page: num, index }], lang: "text" };
+  const g = l.repl ? { lang: "python", repl: true } : guessLang(l.text, bookLang);
+  const first = l.parts[0], last = l.parts[l.parts.length - 1];
+  return {
+    text: l.text, parts: l.parts, acrossText: !!l.acrossText,
+    startPage: first.page, startIndex: first.index, endPage: last.page,
+    pages: [...new Set(l.parts.map((p) => p.page))],
+    lang: g.lang, repl: !!g.repl, id: `${first.page}:${first.index}`,
+  };
+}
+
+// Nearby listings for pulling in definitions.
+async function contextFor(full, lang) {
+  const seq = await listingsAround(full.startPage - 10, full.endPage + 3);
+  const i = seq.findIndex((l) => hasPart(l, full.startPage, full.startIndex));
+  const where = (l) => `p.${l.parts[0].page}`;
+  const pick = (arr) => arr.filter((l) => guessLang(l.text, bookLang).lang === lang).map((l) => ({ text: l.text, where: where(l) }));
   return { before: pick(seq.slice(Math.max(0, i - 14), Math.max(0, i))).reverse(), after: pick(seq.slice(i + 1, i + 4)) };
 }
 
@@ -513,6 +510,7 @@ async function openBlock(num, index, autoRun = false) {
       out("info", "Preparing…\n");
       const p = await prepare(full, lang);
       if (active?.full !== full) return;
+      if (full.parts.length > 1) p.notes.unshift(`joined the ${full.parts.length} parts of this listing (${[...new Set(full.parts.map((x) => "p." + x.page))].join(", ")})${full.acrossText ? ", skipping the text between them" : ""}`);
       active.notes = p.notes;
       setCode(p.code, false);
       showNotes(p.notes);
@@ -534,19 +532,8 @@ async function openBlock(num, index, autoRun = false) {
 }
 function markActive() {
   for (const el of viewer.querySelectorAll(".cblock.active")) el.classList.remove("active");
-  if (!active) return;
-  const { full } = active;
-  for (const n of full.pages) {
-    const pg = pages[n - 1];
-    if (!pg) continue;
-    for (const el of pg.el.querySelectorAll(".cblock")) {
-      const i = +el.dataset.index;
-      const isStart = n === full.startPage && i >= full.startIndex;
-      const isMiddle = n > full.startPage && n < full.endPage;
-      const isEnd = n === full.endPage && n !== full.startPage && i === 0;
-      if (full.pages.length === 1 ? i === full.startIndex : isStart || isMiddle || isEnd) el.classList.add("active");
-    }
-  }
+  if (!active?.full?.parts) return;
+  for (const { page, index } of active.full.parts) pages[page - 1]?.el.querySelector(`.cblock[data-index="${index}"]`)?.classList.add("active");
 }
 function closePanel() {
   panel.hidden = true;
