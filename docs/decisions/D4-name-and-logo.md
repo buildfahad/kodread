@@ -3,9 +3,9 @@ id: D4
 kind: decision
 date: 2026-12-01
 title: "Name: Kodread. Logo: an open book drawn as { } with a play mark in the spine"
-status: active
+status: superseded
 supersedes: []
-superseded_by: []
+superseded_by: [D5]
 tags: [brand, logo]
 files: [icons/kodread.svg, index.html, reader.css, manifest.webmanifest]
 summary: "lowercase wordmark 'kodread'; flat 3-colour mark (ink #1b1e27, paper #f3ead6, orange #ff8a3d); no gradients"

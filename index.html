@@ -67,14 +67,16 @@
         <button id="p-stop" class="ghost" hidden>■ Stop</button>
         <button id="p-close" class="ib" title="Close (Esc)">✕</button>
       </div>
+      <div class="p-tabs"><span class="ftab"><span id="p-file">main.go</span></span><span class="sp"></span><a id="p-original" title="Show the code as printed in the book">book version</a><a id="p-copy">copy</a><a id="p-reset" title="Throw away your edits">reset</a></div>
       <div id="p-notes"></div>
       <div class="ed mono">
         <div class="gutter"></div>
         <div class="code"><div class="active"></div><pre class="hl"></pre><textarea class="ta" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea></div>
       </div>
-      <div class="p-out-head"><span>Output</span><span class="sp"></span><a id="p-original">book version</a><a id="p-copy">copy</a><a id="p-reset">reset</a><a id="p-clear">clear</a></div>
+      <div class="p-split" title="Drag to resize"></div>
+      <div class="p-out-head"><span class="term-title">TERMINAL</span><span id="p-cwd"></span><span class="sp"></span><a id="p-clear" title="Clear (Ctrl+L)">clear</a></div>
       <pre id="p-out"></pre>
-      <div id="p-term" hidden><span id="p-prompt"></span><input id="p-cmd" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Command"></div>
+      <div id="p-term"><span id="p-prompt"></span><input id="p-cmd" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Command"></div>
     </section>
   </div>
 
@@ -82,7 +84,7 @@
     <div class="home-inner">
       <img src="icons/kodread.svg" alt="" class="home-logo">
       <h1 class="wordmark">kodread</h1>
-      <p class="sub">Read coding books and run their examples. Code blocks get a ▶ Run button, and there's a terminal with git and go.</p>
+      <p class="sub">Read books. Run code.</p>
       <div id="drop" tabindex="0">
         <strong>Drop a book here</strong> or <button id="btn-open2" class="primary">choose a file</button>
         <div class="hint">PDF, EPUB, Markdown, HTML or text. Books stay on this computer (stored in this browser only).</div>

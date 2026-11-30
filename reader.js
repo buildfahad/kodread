@@ -476,7 +476,7 @@ function setCode(code, keepScroll = true) {
 
 const storeKey = (full) => `reader:${book.id}:${full.id}`;
 function saveActive() {
-  if (!active || !book || active.terminalOnly) return;
+  if (!active || !book || active.terminalOnly || active.viewingOriginal) return;
   const { code, lang, repl, notes } = active;
   ls.set(active.key, { code, lang, repl, notes, at: Date.now() });
 }
@@ -490,9 +490,11 @@ function out(kind, text) {
 }
 const clearOut = () => (outEl.textContent = "");
 
-function showNotes(notes) {
-  notesEl.innerHTML = notes?.length ? "To make it runnable, Kodread " + notes.join("; ") + "." : "";
-  notesEl.classList.toggle("show", !!notes?.length);
+function showNotes(notes, extra = "") {
+  if (extra) { notesEl.textContent = extra; notesEl.classList.add("show"); if (!notes?.length) return; notesEl.append(" "); }
+  const html = notes?.length ? "To make it runnable, Kodread " + notes.join("; ") + "." : "";
+  if (extra) notesEl.insertAdjacentHTML("beforeend", html); else notesEl.innerHTML = html;
+  notesEl.classList.toggle("show", !!notes?.length || !!extra);
 }
 
 async function prepare(full, lang) {
@@ -522,26 +524,25 @@ async function openFull(full, autoRun = false) {
   $("#p-where").textContent = whereOf(full);
   langSel.value = LANG_NAME[lang] ? lang : "text";
   setTermMode(lang === "shell");
-  clearOut();
-  if (saved) { active.notes = saved.notes || []; setCode(saved.code, false); showNotes(active.notes); out("info", "Your edited version of this example. \"reset\" brings back the book's code.\n"); }
+  leaveOriginal();
+  updateFileTab();
+  ensureShell().then(() => { if (!outEl.textContent) termIntro(); });
+  if (saved) { active.notes = saved.notes || []; setCode(saved.code, false); showNotes(active.notes, "Your edited version (\"reset\" brings back the book's code)."); }
   else {
     setCode(full.text, false);
     if (RUNNABLE.has(lang)) {
-      out("info", "Preparing…\n");
+      showNotes([], "Preparing…");
       const p = await prepare(full, lang);
       if (active?.full !== full) return;
       if (full.parts.length > 1) p.notes.unshift(`joined the ${full.parts.length} parts of this listing${full.flow ? "" : ` (${[...new Set(full.parts.map((x) => "p." + x.page))].join(", ")})`}${full.acrossText ? ", skipping the text between them" : ""}`);
       active.notes = p.notes;
       setCode(p.code, false);
       showNotes(p.notes);
-      clearOut();
     } else if (lang === "shell") {
-      showNotes([]);
+      showNotes([], "Terminal commands: ▶ Run types them into the terminal below.");
       await ensureShell();
-      out("info", "Terminal commands run in Kodread's simulated shell (your browser, no real Linux). Type more below; 'help' lists the commands.\n");
     } else {
-      showNotes([]);
-      out("info", "This block doesn't look like code (often it's program output). Pick a language above if you want to run it.\n");
+      showNotes([], "This block doesn't look like code (often it's program output). Pick a language above to run it.");
     }
   }
   runBtn.disabled = !CAN_RUN(langSel.value);
@@ -567,12 +568,14 @@ function closePanel() {
 $("#p-close").onclick = closePanel;
 langSel.onchange = async () => {
   if (!active) return;
+  leaveOriginal();
   const lang = langSel.value;
+  setTimeout(updateFileTab);
   active.lang = lang;
   runBtn.disabled = !CAN_RUN(lang);
   setTermMode(lang === "shell");
   if (lang === "shell") await ensureShell();
-  if (!active.edited && RUNNABLE.has(lang)) {
+  if (!active.edited && RUNNABLE.has(lang) && !active.terminalOnly) {
     const p = await prepare({ ...active.full, repl: lang === "python" && active.full.repl }, lang);
     active.notes = p.notes;
     setCode(p.code, false);
@@ -589,8 +592,44 @@ $("#p-reset").onclick = async () => {
 };
 $("#p-copy").onclick = () => navigator.clipboard.writeText(ta.value).then(() => toast("Copied"), () => toast("Couldn't copy"));
 $("#p-clear").onclick = clearOut;
-$("#p-original").onclick = () => { if (!active) return; clearOut(); out("info", `The book's version (${whereOf(active.full)}):\n\n`); out("stdout", active.full.text + "\n"); };
+// "book version" shows the code as printed in the editor, read-only; click again to go back
+function leaveOriginal() {
+  if (!active?.viewingOriginal) return;
+  const back = active.backup;
+  active.viewingOriginal = false;
+  ta.readOnly = false;
+  panel.classList.remove("viewing-original");
+  $("#p-original").textContent = "book version";
+  setCode(back, false);
+  runBtn.disabled = !CAN_RUN(langSel.value);
+}
+$("#p-original").onclick = () => {
+  if (!active || active.terminalOnly) return;
+  if (active.viewingOriginal) return leaveOriginal();
+  active.backup = ta.value;
+  active.viewingOriginal = true;
+  ta.value = active.full.text;
+  paint();
+  ta.readOnly = true;
+  panel.classList.add("viewing-original");
+  $("#p-original").textContent = "back to your code";
+  runBtn.disabled = true;
+};
 
+// drag the line between editor and terminal (remembered)
+{
+  const split = $("#panel .p-split"), ed = $("#panel .ed");
+  const apply = (h) => { if (h) ed.style.flex = `0 0 ${Math.round(h)}px`; };
+  apply(ls.get("reader:edH", null));
+  split.addEventListener("pointerdown", (e) => {
+    split.setPointerCapture(e.pointerId);
+    const top = ed.getBoundingClientRect().top;
+    const move = (ev) => apply(Math.max(80, Math.min(panel.getBoundingClientRect().bottom - 140, ev.clientY - top)));
+    const up = () => { split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); ls.set("reader:edH", ed.getBoundingClientRect().height); };
+    split.addEventListener("pointermove", move);
+    split.addEventListener("pointerup", up);
+  });
+}
 // resize the panel
 {
   const handle = $("#panel .resize");
@@ -609,40 +648,66 @@ $("#p-original").onclick = () => { if (!active) return; clearOut(); out("info", 
 const sandbox = new Sandbox($("#sandbox"));
 stopBtn.onclick = () => sandbox.reset();
 
+// Each example gets its own folder in the book's workspace; Run saves the editor there and
+// runs it like you'd type it, so the terminal keeps the whole history (VS Code style).
+const RUN_CMD = {
+  go: "go run main.go", python: "python3 main.py", javascript: "node main.js", typescript: "tsx main.ts", sql: "sqlite3 < main.sql",
+  c: "gcc main.c -o main && ./main", cpp: "g++ main.cpp -o main && ./main", rust: "rustc main.rs && ./main", java: "java Main.java",
+  kotlin: "kotlin main.kt", csharp: "dotnet run", swift: "swift main.swift", zig: "zig run main.zig", haskell: "runghc main.hs",
+  ruby: "ruby main.rb", dart: "dart run main.dart", scala: "scala main.scala", ocaml: "ocaml main.ml", lua: "lua main.lua",
+  perl: "perl main.pl", julia: "julia main.jl", d: "rdmd main.d", fortran: "gfortran main.f90 -o main && ./main",
+  pascal: "fpc main.pas && ./main", crystal: "crystal run main.cr",
+};
+const fileFor = (lang) => (lang === "java" ? "Main.java" : `main.${LANGS[lang]?.ext || "txt"}`);
+function exampleDir(full) {
+  const slug = full.flow ? full.id.replace(/[^\w-]+/g, "-") : `p${full.startPage}-${full.startIndex}`;
+  return `/home/reader/examples/${slug}`;
+}
+function updateFileTab() {
+  const lang = langSel.value;
+  $("#p-file").textContent = active?.terminalOnly ? "terminal" : lang === "shell" ? "commands.sh" : RUNNABLE.has(lang) ? fileFor(lang) : "book.txt";
+}
+const fmtMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
 let running = false;
 async function run() {
-  if (running || !active) return;
+  if (running || !active || active.viewingOriginal) return;
   const lang = langSel.value;
   if (lang === "shell") return runShellBlock();
-  if (!RUNNABLE.has(lang)) { clearOut(); out("info", "Pick a language above to run this block.\n"); return; }
+  if (!RUNNABLE.has(lang)) { showNotes([], "Pick a language above to run this block."); return; }
   running = true;
   runBtn.disabled = true;
   saveActive();
-  clearOut();
+  const sh = await ensureShell();
+  const dir = exampleDir(active.full), file = fileFor(lang);
   const remote = !LANGS[lang].local;
   stopBtn.hidden = remote;
-  out("info", remote ? "Compiling…\n" : "Running…\n");
-  const t0 = performance.now();
-  let first = true;
-  const o = (k, t) => { if (first) { clearOut(); first = false; } out(k, t); };
   let code = 1;
+  const t0 = performance.now();
   try {
-    if (lang === "go") code = await runGoBlock(o);
-    else if (remote) code = await runRemote(lang, o);
+    if (lang === "go") { const fixed = goFixImports(ta.value); if (fixed !== ta.value) { setCode(fixed); saveActive(); } }
+    await sh.fs.mkdir(dir, { recursive: true });
+    await sh.fs.writeFile(`${dir}/${file}`, ta.value);
+    sh.cwd = dir; sh.env.PWD = dir;
+    await sh.fs.writeFile("/home/reader/.kodread_cwd", dir);
+    termEcho(sh, RUN_CMD[lang] || `run ${file}`);
+    if (lang === "go") code = await runGoBlock(termOut, sh, dir);
+    else if (remote) code = await runRemote(lang, termOut);
     else {
-      const name = `main.${LANGS[lang].ext}`;
-      o("info", `$ ${{ python: "python", javascript: "node", typescript: "tsc && node", sql: "sqlite3 <" }[lang]} ${name}\n\n`);
-      const m = await sandbox.run({ lang, files: { [name]: ta.value }, order: [name], tests: [], submit: false, stdin: "", repl: lang === "python" && active.repl }, o);
+      const m = await sandbox.run({ lang, files: { [file]: ta.value }, order: [file], tests: [], submit: false, stdin: "", repl: lang === "python" && active.repl }, termOut);
       code = m.text;
     }
   } catch (e) {
-    o("stderr", String(e?.message || e) + "\n");
+    out("stderr", String(e?.message || e) + "\n");
   }
-  if (first) clearOut();
   const ms = Math.round(performance.now() - t0);
-  if (code === "killed") out("bad", "\n■ stopped\n");
-  else if (String(code) === "0") out("ok", `\n✔ done (${ms} ms)\n`);
-  else out("bad", `\n✘ exit status ${code} (${ms} ms)\n`);
+  ensureNewline();
+  if (code === "killed") out("bad", "■ stopped\n");
+  else if (String(code) !== "0") out("bad", `[exit status ${code} · ${fmtMs(ms)}]\n`);
+  else out("status", `[done in ${fmtMs(ms)}]\n`);
+  sh.last = code === "killed" ? 130 : Number(code) || 0;
+  termPrompt.textContent = sh.prompt();
+  updateCwd();
   running = false;
   runBtn.disabled = false;
   stopBtn.hidden = true;
@@ -650,19 +715,16 @@ async function run() {
 
 function printResult(d, o) {
   if (!d.built) { o("stderr", (d.buildOutput || "build failed").trim() + "\n"); return 1; }
-  if (d.buildOutput?.trim()) o("stderr", d.buildOutput.trim() + "\n\n");
+  if (d.buildOutput?.trim()) o("stderr", d.buildOutput.trim() + "\n");
   if (d.stdout) o("stdout", d.stdout.endsWith("\n") ? d.stdout : d.stdout + "\n");
   if (d.stderr) o("stderr", d.stderr.endsWith("\n") ? d.stderr : d.stderr + "\n");
   if (d.timedOut) o("stderr", "(timed out)\n");
   return d.code ?? 1;
 }
-async function runGoBlock(o) {
-  // like an IDE on save: fix the imports, then run
+async function runGoBlock(o, sh, dir) {
   let src = ta.value;
-  const fixed = goFixImports(src);
-  if (fixed !== src) { src = fixed; setCode(src); saveActive(); }
-  o("info", "$ go run main.go\n\n");
-  let d = await goRun([{ path: "main.go", text: src }], { onStatus: (m) => o("info", m + "\n\n") });
+  const status = (m) => o("info", `(${m.replace(/^Compiling on/, "compiling on")})\n`);
+  let d = await goRun([{ path: "main.go", text: src }], { onStatus: status });
   const errs = d.built ? "" : d.buildOutput;
   const unused = [...errs.matchAll(/declared and not used: (\w+)/g)].map((m) => m[1]);
   const other = errs.split("\n").filter((l) => l.trim() && !/declared and not used|^# /.test(l));
@@ -671,17 +733,18 @@ async function runGoBlock(o) {
     if (again) {
       again = goFixImports(again);
       setCode(again);
+      if (sh) await sh.fs.writeFile(`${dir}/main.go`, again);
       active.notes = [...(active.notes || []), `printed <b>${[...new Set(unused)].join(", ")}</b>: Go doesn't compile unused variables`];
       showNotes(active.notes);
       saveActive();
-      d = await goRun([{ path: "main.go", text: again }], { onStatus: (m) => o("info", m + "\n\n") });
+      o("info", `(printed ${[...new Set(unused)].join(", ")} so it compiles: Go rejects unused variables)\n`);
+      d = await goRun([{ path: "main.go", text: again }], { onStatus: status });
     }
   }
   return printResult(d, o);
 }
 async function runRemote(lang, o) {
-  const L = LANGS[lang];
-  o("info", `$ run main.${L.ext}   (on Compiler Explorer)\n\n`);
+  o("info", "(compiling on Compiler Explorer…)\n");
   const d = await ceRun(lang, ta.value);
   return printResult(d, o);
 }
@@ -693,11 +756,13 @@ let shell = null, shellFor = null;
 async function ensureShell() {
   const id = book?.id || "scratch";
   if (shell && shellFor === id) return shell;
+  if (shell) clearOut();
   const fs = await VFS.open(`book:${id}`);
   shell = new Shell({ fs, runners: { sandbox, goRun, ceRun, goFixImports, goRelay }, onMissingFile: findBookFile });
   shellFor = id;
   await shell.init();
   termPrompt.textContent = shell.prompt();
+  updateCwd();
   return shell;
 }
 // When a command needs a file that doesn't exist yet (go run hello.go), take the nearest
@@ -727,21 +792,24 @@ async function findBookFile(name, lang) {
   return null;
 }
 function setTermMode(on) {
-  termRow.hidden = !on;
   panel.classList.toggle("term", on);
-  if (on && shell) termPrompt.textContent = shell.prompt();
+  if (shell) { termPrompt.textContent = shell.prompt(); updateCwd(); }
 }
+function updateCwd() { if (shell) $("#p-cwd").textContent = shell.prompt().replace(/^[^:]+:/, "").replace(/\$ $/, ""); }
+function ensureNewline() { if (outEl.textContent && !outEl.textContent.endsWith("\n")) out("stdout", "\n"); }
+function termEcho(sh, line) { ensureNewline(); out("echo", sh.prompt() + line + "\n"); }
+function termIntro() { out("info", `Kodread terminal (simulated, runs in your browser). ▶ Run executes the editor here; you can also type commands. 'help' lists them.\n`); }
 function termOut(kind, text) {
   if (text.includes("\x0c")) { clearOut(); text = text.replace(/\x0c/g, ""); if (!text) return; }
   out(kind === "info" ? "info" : kind, text);
 }
 async function termRun(line) {
   const sh = await ensureShell();
-  if (outEl.textContent && !outEl.textContent.endsWith("\n")) out("stdout", "\n");
-  out("echo", sh.prompt() + line + "\n");
+  termEcho(sh, line);
   if (line.trim()) sh.history.push(line);
   await sh.run(line, termOut);
   termPrompt.textContent = sh.prompt();
+  updateCwd();
   outEl.scrollTop = outEl.scrollHeight;
 }
 // Book shell blocks mix commands ("$ go run .") and their output: run only the commands.
@@ -759,13 +827,13 @@ async function runShellBlock() {
   running = true;
   runBtn.disabled = true;
   saveActive();
-  clearOut();
   try { for (const cmd of shellCommands(ta.value)) await termRun(cmd); }
   catch (e) { out("stderr", String(e?.message || e) + "\n"); }
   running = false;
   runBtn.disabled = false;
   termInput.focus();
 }
+$("#p-out").addEventListener("mouseup", () => { if (!getSelection().toString()) termInput.focus(); });
 const termHist = { i: -1 };
 termInput.addEventListener("keydown", async (e) => {
   if (e.key === "Enter") {
@@ -792,11 +860,12 @@ async function openTerminal() {
   $("#p-where").textContent = "Terminal";
   langSel.value = "shell";
   setTermMode(true);
+  updateFileTab();
   showNotes([]);
-  clearOut();
   const sh = await ensureShell();
-  out("info", `Simulated terminal for ${book ? "this book" : "your scratch space"} (runs in your browser). Files you make stay here. Type 'help'.\n`);
+  if (!outEl.textContent) termIntro();
   termPrompt.textContent = sh.prompt();
+  updateCwd();
   termInput.focus();
   markActive();
 }
@@ -855,7 +924,17 @@ function updateZoomLabel() { $("#btn-zoom").textContent = fit ? "Fit" : `${Math.
 $("#btn-zoom-in").onclick = () => (kind === "flow" ? fontStep(1) : zoomTo(scale * 1.15));
 $("#btn-zoom-out").onclick = () => (kind === "flow" ? fontStep(-1) : zoomTo(scale / 1.15));
 $("#btn-zoom").onclick = () => (kind === "flow" ? fontStep(0) : zoomTo("fit"));
-window.addEventListener("resize", () => { clearTimeout(zoomTo.t); zoomTo.t = setTimeout(() => fit && doc && zoomTo("fit"), 200); });
+// re-fit PDF pages whenever the reading area changes width (window, sidebar or code panel)
+{
+  let lastW = 0;
+  new ResizeObserver(() => {
+    const w = viewer.clientWidth;
+    if (Math.abs(w - lastW) < 8) return;
+    lastW = w;
+    clearTimeout(zoomTo.t);
+    zoomTo.t = setTimeout(() => fit && doc && kind === "pdf" && zoomTo("fit"), 150);
+  }).observe(viewer);
+}
 
 async function buildToc(flowToc = null) {
   const tree = $("#toc-tree");

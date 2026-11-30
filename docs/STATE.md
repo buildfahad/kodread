@@ -17,6 +17,7 @@ or has not been seen working goes in `docs/VERIFY.md`. Keep it under
 - Nothing blocked on the user.
 
 ## Next
+- Go runs are slow (Compiler Explorer: 20–30 s for new code; gccgo can't execute there). The user declined downloading a Go toolchain. Candidate: GopherJS in the browser from jsDelivr (`@live-codes/go2js@0.5.3`, ~5 MB + packages, real goimports). Untested: the permission check blocked running it until the user OKs loading third-party code. Check its Go version (`slices`, `min` need 1.21).
 - Try real publisher EPUBs and another PDF book; fix detection gaps.
 - Optional: deploy tools/go-relay.js and document it with screenshots.
 - Mobile layout pass (panel as a bottom sheet).

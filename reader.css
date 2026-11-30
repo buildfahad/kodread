@@ -245,3 +245,24 @@ body:not(.theme-dark) .flow-col pre code span[style] { color: #57606a !important
 .wordmark { font-weight: 750; letter-spacing: -.015em; text-transform: lowercase; }
 .logo .wordmark { font-size: 16px; }
 #home h1.wordmark { font-size: 38px; }
+
+/* ---------- VS Code-style: editor on top, terminal below ---------- */
+.p-tabs { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 0; background: var(--bg2); border-bottom: 1px solid var(--line); font-size: 12px; }
+.p-tabs .ftab { padding: 7px 14px; background: var(--code-bg); color: var(--fg); border-right: 1px solid var(--line); border-top: 2px solid var(--accent); font-family: var(--mono); font-size: 12px; }
+.p-tabs .sp { flex: 1; }
+.p-tabs a { color: var(--fg2); }
+.p-tabs a:hover { color: var(--fg); }
+#panel .ed { flex: 1 1 55%; }
+.p-split { height: 5px; cursor: row-resize; background: var(--line); flex: none; position: relative; }
+.p-split:hover, .p-split:active { background: var(--accent2); }
+#panel .p-out-head { border-top: 0; gap: 10px; text-transform: none; }
+#panel .p-out-head .term-title { font-size: 11px; letter-spacing: .08em; color: var(--fg); border-bottom: 1px solid var(--accent); padding-bottom: 1px; }
+#p-cwd { font-family: var(--mono); font-size: 11px; color: var(--fg2); }
+#p-out { flex: 1 1 45%; padding-bottom: 2px; }
+#p-term { border-top: 0; padding-top: 0; }
+#p-out .status { color: #6f7588; }
+#p-out .info { color: #7d8597; }
+#p-out .echo { color: var(--ok); }
+#panel.viewing-original .ed { box-shadow: inset 3px 0 0 var(--accent); }
+#panel.viewing-original .ed .ta { caret-color: transparent; }
+#panel.term-only .p-tabs, #panel.term-only .p-split { display: none; }

@@ -1,9 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <title>Kodread</title>
   <rect width="128" height="128" rx="28" fill="#1b1e27"/>
-  <g fill="none" stroke="#f3ead6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M50 30c-10 0-13 4-13 12v10c0 7-3 12-11 12 8 0 11 5 11 12v10c0 8 3 12 13 12"/>
-    <path d="M78 30c10 0 13 4 13 12v10c0 7 3 12 11 12-8 0-11 5-11 12v10c0 8-3 12-13 12"/>
+  <!-- open book: two pages meeting at the spine -->
+  <path d="M61 39.5C49 32.5 34 30.5 20 33.5V93c14-3 29-2 41 4.5z" fill="#f3ead6"/>
+  <path d="M67 39.5C79 32.5 94 30.5 108 33.5V93c-14-3-29-2-41 4.5z" fill="#f3ead6"/>
+  <!-- left page: code, indented -->
+  <g stroke="#1b1e27" stroke-width="4.5" stroke-linecap="round">
+    <path d="M29 47h16"/>
+    <path d="M36 57h17"/>
+    <path d="M36 67h11"/>
+    <path d="M29 77h13"/>
   </g>
-  <path d="M56.5 50.6v26.8a2.2 2.2 0 0 0 3.3 1.9l22.4-13.4a2.2 2.2 0 0 0 0-3.8L59.8 48.7a2.2 2.2 0 0 0-3.3 1.9z" fill="#ff8a3d"/>
+  <!-- right page: run -->
+  <path d="M80 50.3v25.4a2.4 2.4 0 0 0 3.6 2.1l19.8-12.7a2.4 2.4 0 0 0 0-4.1L83.6 48.2a2.4 2.4 0 0 0-3.6 2.1z" fill="#ff8a3d"/>
 </svg>

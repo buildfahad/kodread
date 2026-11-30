@@ -15,6 +15,8 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Failed
 
 ## Verified
+- VERIFIED · panel · VS Code layout: Run writes ~/examples/<slug>/main.<ext> and runs it in a persistent terminal; typed commands (cd, ls, head, go run) work there; book version shows read-only · Playwright on Learning Go p.120/121 · 2026-12-01a
+- VERIFIED · pdf · pages re-fit when the code panel opens/closes (no overflow) · Playwright, viewer 1310→606→1310 px · 2026-12-01a
 - VERIFIED · deploy · live GitHub Pages site: EPUB suite (sanitising, split listing 10/20/30, Python, search, highlight + bookmark after reload) and Learning Go p.120 `2 1` + p.121 `>>>` · Playwright against https://buildfahad.github.io/kodread/ · D1
 - VERIFIED · go · Learning Go p.120–121 program prints `2 1` via Compiler Explorer · Playwright, 29 s · D1
 - VERIFIED · python · `>>>` transcript on p.121 matches the book · Playwright · D3
