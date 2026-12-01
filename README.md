@@ -8,6 +8,13 @@ The code tools appear only once Kodread finds real code in the book, so novels a
 
 It's a static website: no server, no account, no install. Your books, notes and files stay in your browser.
 
+## Library, Discover, offline, phones
+
+- **Library:** your books as a shelf with covers and progress. Search, sort, and filter by reading, not started, finished, or coding.
+- **Discover:** free books to add in one tap. Standard Ebooks gives you beautifully formatted public-domain classics. The Internet Archive has millions of free texts, as its text copy, or as EPUB/PDF if you set up the relay.
+- **Offline:** once visited, the app works without internet (it's an installable PWA). Books are stored on your device. JavaScript and the terminal (shell, git) work offline too. Go, C, Java, Python, TypeScript and SQL need the internet to run.
+- **Phones:** bottom tabs on the home screen. While reading, the contents slide in from the left, the code panel from the right (the `</>` tab, or swipe in from the right edge), and settings rise from the bottom. The back button closes them. The bars hide while you read; tap to bring them back.
+
 ## What it does
 
 **Running examples**
@@ -50,7 +57,7 @@ It's a static website: no server, no account, no install. Your books, notes and 
 
 Compiler Explorer is a free public service: please be considerate. Compiling new Go code there takes 10–30 seconds, and running the same code again is instant.
 
-**Faster Go (optional).** The Go Playground builds in about 1 second, but browsers can't call it from another site. `tools/go-relay.js` is a tiny Cloudflare Worker that relays to it. Deploy it on Cloudflare's free plan, then paste its URL into ⚙ Settings → *Faster Go*.
+**Relay (optional).** `tools/kodread-relay.js` is a tiny Cloudflare Worker (free plan). It makes Go builds take about 1 second through the Go Playground, and lets Discover download EPUB/PDF copies from the Internet Archive, which browsers can't fetch directly. Deploy it, then paste its URL into ⚙ Settings → *Relay*.
 
 ## Run it
 

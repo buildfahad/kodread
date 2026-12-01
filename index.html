@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Kodread</title>
   <meta name="description" content="A book reader for PDF, EPUB, Markdown and more. In coding books, run the examples right on the page.">
   <link rel="icon" href="icons/kodread.svg" type="image/svg+xml">
@@ -15,7 +17,7 @@
 </head>
 <body>
   <header id="bar">
-    <button id="btn-home" class="logo" title="Library"><img src="icons/kodread.svg" alt=""><span class="wordmark">kodread</span></button>
+    <button id="btn-home" class="logo" title="Library"><span class="back" aria-hidden="true">‹</span><img src="icons/kodread.svg" alt=""><span class="wordmark">kodread</span></button>
     <button id="btn-toc" class="ib" title="Contents, search, bookmarks, notes (T)">☰</button>
     <div id="book-title"></div>
     <div class="spacer"></div>
@@ -84,17 +86,46 @@
 
   <div id="home">
     <div class="home-inner">
-      <img src="icons/kodread.svg" alt="" class="home-logo">
-      <h1 class="wordmark">kodread</h1>
-      <p class="sub">Read books. Run code.</p>
-      <div id="drop" tabindex="0">
-        <strong>Drop a book here</strong> or <button id="btn-open2" class="primary">choose a file</button>
-        <div class="hint">PDF, EPUB, Markdown, HTML or text. Books stay on this computer (stored in this browser only).</div>
+      <div class="home-head">
+        <img src="icons/kodread.svg" alt="" class="home-logo">
+        <div><h1 class="wordmark">kodread</h1><p class="sub">Read books. Run code.</p></div>
       </div>
-      <h2 id="recent-h" hidden>Recent</h2>
-      <ul id="recent"></ul>
+      <nav class="home-tabs" role="tablist">
+        <button data-view="library" class="on" role="tab">Library</button><button data-view="discover" role="tab">Discover</button>
+      </nav>
+
+      <section id="v-library" class="view">
+        <div class="lib-tools">
+          <input id="lib-q" type="search" placeholder="Search your books" aria-label="Search your books">
+          <select id="lib-sort" aria-label="Sort"><option value="recent">Recent</option><option value="title">Title</option><option value="added">Added</option><option value="progress">Progress</option></select>
+          <button id="btn-open2" class="primary">+ Add book</button>
+        </div>
+        <div class="chips" id="lib-filter"><button data-f="all" class="on">All</button><button data-f="reading">Reading</button><button data-f="new">Not started</button><button data-f="done">Finished</button><button data-f="code">Coding</button></div>
+        <div id="shelf" class="shelf"></div>
+        <div id="drop" tabindex="0">
+          <strong>Drop a book here</strong> or <button id="btn-open3" class="linkish">choose a file</button>
+          <div class="hint">PDF, EPUB, Markdown, HTML or text. Books stay on this device (stored in this browser only), and work offline.</div>
+          <div class="hint">No books yet? <a data-goto="discover">Find free classics in Discover</a>.</div>
+        </div>
+      </section>
+
+      <section id="v-discover" class="view" hidden>
+        <div class="chips" id="disc-src"></div>
+        <p id="disc-blurb" class="muted-line"></p>
+        <form id="disc-form" class="lib-tools"><input id="disc-q" type="search" placeholder="Title, author or subject" aria-label="Search free books" enterkeyhint="search"><button class="primary">Search</button></form>
+        <p id="disc-status" class="muted-line"></p>
+        <div id="disc-grid" class="shelf"></div>
+        <button id="disc-more" class="ghost wide" hidden>Load more</button>
+      </section>
     </div>
   </div>
+  <nav id="tabbar" aria-label="Sections">
+    <button data-view="library" class="on"><svg class="ti" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M16.5 5.2l3.8-1 3.2 15.5-3.8.9z"/></svg>Library</button>
+    <button data-view="discover"><svg class="ti" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></svg>Discover</button>
+    <button id="tab-add"><svg class="ti" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add file</button>
+  </nav>
+  <button id="code-handle" title="Code and terminal" aria-label="Open code and terminal" hidden>&lt;/&gt;</button>
+  <div id="scrim" hidden></div>
 
   <!-- selection toolbar -->
   <div id="hl-ui" class="hl-ui" hidden>
@@ -122,12 +153,12 @@
     <div class="row seg"><button data-font-btn="serif" class="f-serif">Serif</button><button data-font-btn="sans" class="f-sans">Sans</button></div>
     <div class="row"><span>Size</span><span class="sp"></span><button id="set-fs-down" class="ib">A−</button><span id="set-fs" class="val"></span><button id="set-fs-up" class="ib">A+</button></div>
     <div class="row"><span>Width</span><span class="sp"></span><input id="set-measure" type="range" min="30" max="70" step="2"></div>
-    <h3 class="code-only">Faster Go (optional)</h3>
-    <input id="set-relay" class="code-only" type="url" placeholder="Go Playground relay URL" spellcheck="false">
-    <p class="side-hint code-only">Go builds use Compiler Explorer (10–30 s for new code). A relay to the Go Playground makes them ~1 s: deploy <code>tools/go-relay.js</code> as a free Cloudflare Worker and paste its URL here.</p>
+    <h3>Relay (optional)</h3>
+    <input id="set-relay" type="url" placeholder="Relay URL" spellcheck="false">
+    <p class="side-hint">A free Cloudflare Worker (<code>tools/kodread-relay.js</code>) that makes Go builds ~1 s instead of 10–30 s, and lets Discover download EPUB/PDF copies from the Internet Archive.</p>
   </div>
 
-  <iframe id="sandbox" src="sandbox.html" sandbox="allow-scripts" hidden></iframe>
+  <iframe id="sandbox" sandbox="allow-scripts" hidden></iframe>
   <script src="vendor/fflate/fflate.umd.js"></script>
   <script src="vendor/marked/marked.min.js"></script>
   <script src="vendor/isomorphic-git/isomorphic-git.umd.min.js"></script>

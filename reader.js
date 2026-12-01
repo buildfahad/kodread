@@ -7,11 +7,14 @@ import { Shell } from "./lib/shell.js";
 import { imageRects, recolor, THEMES } from "./lib/darkpage.js";
 import { formatOf, openFlow } from "./lib/flowdoc.js";
 import { FlowView } from "./lib/flowview.js";
+import { SOURCES } from "./lib/discover.js";
+import { pdfCover, imageCover, coverHue } from "./lib/covers.js";
 import { anchor, quoteFromRange, wrapRange, unwrap, findAll, findInText } from "./lib/annotate.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.mjs", import.meta.url).href;
 
 const $ = (s) => document.querySelector(s);
+const mobile = matchMedia("(max-width: 760px)");
 const LANG_NAME = { text: "Text", shell: "Shell" };
 const CAN_RUN = (l) => RUNNABLE.has(l) || l === "shell";
 const ls = {
@@ -112,35 +115,196 @@ Object.assign(LANG_NAME, FORMAT_NAMES, { php: "PHP" });
 }
 
 // ======================================================== library / opening
+// The home screen: Library (your books) and Discover (free books online).
+let homeView = "library";
 async function showHome() {
   document.body.classList.add("no-book");
-  document.body.classList.remove("code-off");
+  document.body.classList.remove("code-off", "is-flow", "chrome-hidden");
   $("#home").hidden = false;
   $("#book-title").textContent = "";
-  history.replaceState(null, "", location.pathname);
-  const books = (await DB.list()).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
-  const ul = $("#recent");
-  ul.textContent = "";
-  $("#recent-h").hidden = !books.length;
-  for (const b of books) {
-    const li = document.createElement("li");
-    const pct = b.progress != null ? Math.round(b.progress * 100) : b.numPages ? Math.round(((b.lastPage || 1) / b.numPages) * 100) : 0;
-    li.innerHTML = `<div class="t"><b></b><span></span></div><div class="bar2"><i style="width:${pct}%"></i></div><button class="del" title="Remove from library">✕</button>`;
-    li.querySelector("b").textContent = b.title || b.name;
-    li.querySelector("span").textContent = `${b.progress != null ? pct + "% read" : `page ${b.lastPage || 1}${b.numPages ? " of " + b.numPages : ""}`} · ${b.name}`;
-    li.onclick = async (e) => {
-      if (e.target.closest(".del")) {
-        e.stopPropagation();
-        if (li.dataset.armed) { await DB.del(b.id); showHome(); }
-        else { li.dataset.armed = "1"; e.target.textContent = "remove?"; setTimeout(() => { delete li.dataset.armed; e.target.textContent = "✕"; }, 2500); }
-        return;
-      }
-      openBook(await DB.get(b.id));
-    };
-    ul.appendChild(li);
+  document.title = "Kodread";
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  setHomeView(homeView);
+  await renderLibrary();
+}
+function setHomeView(v) {
+  homeView = v;
+  for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("on", b.dataset.view === v);
+  $("#v-library").hidden = v !== "library";
+  $("#v-discover").hidden = v !== "discover";
+  if (v === "discover" && !discover.loaded) discoverSearch(true);
+  $("#home").scrollTop = 0;
+}
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setHomeView(b.dataset.view);
+for (const a of document.querySelectorAll("[data-goto]")) a.onclick = () => setHomeView(a.dataset.goto);
+
+const libState = { q: "", sort: ls.get("kodread:libSort", "recent"), f: "all" };
+$("#lib-sort").value = libState.sort;
+$("#lib-sort").onchange = (e) => { libState.sort = e.target.value; ls.set("kodread:libSort", libState.sort); renderLibrary(); };
+$("#lib-q").oninput = (e) => { libState.q = e.target.value.trim().toLowerCase(); renderLibrary(); };
+for (const b of document.querySelectorAll("#lib-filter button")) b.onclick = () => {
+  libState.f = b.dataset.f;
+  for (const x of document.querySelectorAll("#lib-filter button")) x.classList.toggle("on", x === b);
+  renderLibrary();
+};
+const progressOf = (b) => (b.progress != null ? b.progress : b.numPages ? ((b.lastPage || 1) - 1) / Math.max(1, b.numPages - 1) : 0);
+
+let libTurn = 0;
+async function renderLibrary() {
+  const turn = ++libTurn;
+  const all = await DB.list();
+  if (turn !== libTurn) return; // a newer render is on its way
+  const shelf = $("#shelf");
+  shelf.textContent = "";
+  $("#drop").classList.toggle("big", !all.length);
+  $("#lib-filter").hidden = $("#lib-q").parentElement.hidden = !all.length;
+  let books = all.filter((b) => {
+    const p = progressOf(b);
+    if (libState.f === "reading" && !(p > 0.005 && p < 0.97)) return false;
+    if (libState.f === "new" && p > 0.005) return false;
+    if (libState.f === "done" && p < 0.97) return false;
+    if (libState.f === "code" && !(b.lang || b.code === "on")) return false;
+    return !libState.q || `${b.title || ""} ${b.author || ""} ${b.name}`.toLowerCase().includes(libState.q);
+  });
+  const by = {
+    recent: (a, b) => (b.openedAt || b.addedAt || 0) - (a.openedAt || a.addedAt || 0),
+    added: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
+    title: (a, b) => (a.title || a.name).localeCompare(b.title || b.name),
+    progress: (a, b) => progressOf(b) - progressOf(a),
+  }[libState.sort];
+  books.sort(by);
+  if (all.length && !books.length) shelf.innerHTML = `<p class="muted-line">No books match.</p>`;
+  for (const b of books) shelf.appendChild(bookCard(b));
+}
+
+function coverEl(b) {
+  const c = document.createElement("div");
+  c.className = "cover";
+  if (b.cover) {
+    const img = document.createElement("img");
+    img.src = b.cover; img.alt = ""; img.loading = "lazy";
+    if (b.coverRemote) img.referrerPolicy = "no-referrer";
+    img.onerror = () => { img.remove(); c.classList.add("gen"); };
+    c.appendChild(img);
+  } else c.classList.add("gen");
+  const hue = coverHue(b.title || b.name);
+  c.style.setProperty("--h", hue);
+  const t = document.createElement("div");
+  t.className = "gen-t";
+  t.innerHTML = "<b></b><span></span>";
+  t.firstChild.textContent = b.title || b.name;
+  t.lastChild.textContent = b.author || "";
+  c.appendChild(t);
+  return c;
+}
+
+function bookCard(b) {
+  const el = document.createElement("div");
+  el.className = "card";
+  el.tabIndex = 0;
+  const pct = Math.round(progressOf(b) * 100);
+  el.appendChild(coverEl(b));
+  const fmt = (formatOf(b.name) || "").toUpperCase();
+  const info = document.createElement("div");
+  info.className = "info";
+  info.innerHTML = `<b></b><span class="au"></span><div class="bar2"><i style="width:${pct}%"></i></div><span class="meta"></span>`;
+  info.querySelector("b").textContent = b.title || b.name;
+  info.querySelector(".au").textContent = b.author || "";
+  info.querySelector(".meta").textContent = `${pct ? pct + "%" : "New"} · ${fmt === "MARKDOWN" ? "MD" : fmt}${b.lang ? " · " + (LANG_NAME[b.lang] || b.lang) : ""}`;
+  el.appendChild(info);
+  const del = document.createElement("button");
+  del.className = "del";
+  del.title = "Remove from library";
+  del.textContent = "✕";
+  del.onclick = async (e) => {
+    e.stopPropagation();
+    if (el.dataset.armed) { await DB.del(b.id); renderLibrary(); return; }
+    el.dataset.armed = "1"; del.textContent = "Remove?";
+    setTimeout(() => { delete el.dataset.armed; del.textContent = "✕"; }, 2500);
+  };
+  el.appendChild(del);
+  el.onclick = async () => openBook(await DB.get(b.id), { push: true });
+  el.onkeydown = (e) => { if (e.key === "Enter") el.click(); };
+  return el;
+}
+
+// ---------- Discover: free books from Standard Ebooks and the Internet Archive
+const discover = { src: ls.get("kodread:discSrc", "se"), q: "", page: 1, loaded: false, busy: false };
+{
+  const box = $("#disc-src");
+  for (const s of SOURCES) {
+    const b = document.createElement("button");
+    b.dataset.src = s.id;
+    b.textContent = s.name;
+    b.onclick = () => { discover.src = s.id; ls.set("kodread:discSrc", s.id); discoverSearch(true); };
+    box.appendChild(b);
+  }
+}
+$("#disc-form").onsubmit = (e) => { e.preventDefault(); discover.q = $("#disc-q").value.trim(); discoverSearch(true); $("#disc-q").blur(); };
+$("#disc-more").onclick = () => { discover.page++; discoverSearch(false); };
+
+async function discoverSearch(fresh) {
+  const src = SOURCES.find((s) => s.id === discover.src) || SOURCES[0];
+  for (const b of document.querySelectorAll("#disc-src button")) b.classList.toggle("on", b.dataset.src === src.id);
+  $("#disc-blurb").textContent = src.blurb;
+  if (fresh) { discover.page = 1; $("#disc-grid").textContent = ""; }
+  discover.loaded = true;
+  const status = $("#disc-status");
+  if (!navigator.onLine) { status.textContent = "You're offline. Discover needs the internet; your library works offline."; return; }
+  status.textContent = fresh ? (discover.q ? "Searching…" : "Loading popular books…") : "Loading…";
+  $("#disc-more").hidden = true;
+  const myTurn = (discover.turn = (discover.turn || 0) + 1);
+  try {
+    const { items, more } = await src.search(discover.q, discover.page);
+    const have = new Set((await DB.list()).map((b) => b.srcId).filter(Boolean));
+    if (myTurn !== discover.turn) return;
+    status.textContent = items.length || !fresh ? (discover.q ? "" : src.id === "se" ? "Most popular. Search for anything else." : "Most downloaded from Project Gutenberg's collection. Search for anything else.") : "Nothing found.";
+    if (fresh) $("#disc-grid").textContent = "";
+    for (const it of items) $("#disc-grid").appendChild(discoverCard(src, it, have.has(`${src.id}:${it.id}`)));
+    $("#disc-more").hidden = !more;
+  } catch (e) {
+    if (myTurn === discover.turn) status.textContent = `Couldn't reach ${src.name}: ${e.message}`;
   }
 }
 
+function discoverCard(src, it, have) {
+  const el = document.createElement("div");
+  el.className = "card disc";
+  el.appendChild(coverEl({ title: it.title, author: it.author, cover: it.cover, coverRemote: true }));
+  const info = document.createElement("div");
+  info.className = "info";
+  info.innerHTML = `<b></b><span class="au"></span><div class="acts"><button class="get primary"></button><a class="ext" target="_blank" rel="noopener noreferrer">site ↗</a></div>`;
+  info.querySelector("b").textContent = it.title;
+  info.querySelector(".au").textContent = [it.author, it.year].filter(Boolean).join(" · ");
+  info.querySelector(".ext").href = it.page;
+  const get = info.querySelector(".get");
+  get.textContent = have ? "Open" : "Add";
+  get.onclick = async (e) => {
+    e.stopPropagation();
+    if (get.disabled) return;
+    const srcId = `${src.id}:${it.id}`;
+    const existing = (await DB.list()).find((b) => b.srcId === srcId);
+    if (existing) return openBook(await DB.get(existing.id), { push: true });
+    get.disabled = true;
+    get.textContent = "0%";
+    try {
+      const f = await src.download(it, (p, n) => (get.textContent = p != null ? Math.round(p * 100) + "%" : (n / 1048576).toFixed(1) + " MB"), goRelay.url);
+      const rec = { id: `${f.name}|${f.data.byteLength}`, name: f.name, size: f.data.byteLength, data: f.data, addedAt: Date.now(), lastPage: 1, title: f.title, author: f.author, srcId, srcPage: it.page };
+      // the cover stays a link (these image servers don't allow copying); the offline cache keeps the image
+      if (it.cover) { rec.cover = it.cover; rec.coverRemote = true; }
+      await DB.put(rec);
+      get.textContent = "Open";
+      if (f.ocr) toast("This is the archive's text copy (scanned, so a few words may be off).", 4500);
+      openBook(rec, { push: true });
+    } catch (err) {
+      get.textContent = "Add";
+      toast(err.message, 7000);
+    } finally { get.disabled = false; }
+  };
+  el.appendChild(info);
+  el.onclick = () => get.click();
+  return el;
+}
 async function addFile(file) {
   if (!file) return;
   const fmt = formatOf(file.name) || (file.type === "application/pdf" ? "pdf" : file.type === "application/epub+zip" ? "epub" : null);
@@ -151,11 +315,13 @@ async function addFile(file) {
   const existing = await DB.get(id);
   const rec = existing ? { ...existing, data } : { id, name: file.name, size: file.size, data, addedAt: Date.now(), lastPage: 1 };
   await DB.put(rec);
-  openBook(rec);
+  openBook(rec, { push: true });
 }
 
-async function openBook(rec) {
+async function openBook(rec, { push = false } = {}) {
   if (!rec) return showHome();
+  const hash = `#b=${encodeURIComponent(rec.id)}`;
+  if (location.hash !== hash) history[push ? "pushState" : "replaceState"]({ book: rec.id, fromHome: push }, "", hash);
   closePanel();
   if (doc) { await doc.destroy().catch(() => {}); doc = null; }
   observer?.disconnect();
@@ -187,8 +353,8 @@ async function openBook(rec) {
   document.title = `${title} · Kodread`;
   $("#page-count").textContent = `/ ${numPages}`;
   DB.patch(rec.id, { title, numPages, openedAt: Date.now() });
-  history.replaceState(null, "", `#b=${encodeURIComponent(rec.id)}`);
 
+  if (!rec.cover) pdfCover(doc).then((c) => c && DB.patch(rec.id, { cover: c }));
   const first = await doc.getPage(1);
   const vp = first.getViewport({ scale: 1 });
   baseSize = { w: vp.width, h: vp.height };
@@ -201,7 +367,7 @@ async function openBook(rec) {
 
 // ======================================================== pages
 function fitScale() {
-  const avail = viewer.clientWidth - 90;
+  const avail = viewer.clientWidth - (mobile.matches ? 12 : 90);
   return Math.max(0.5, Math.min(2.2, avail / baseSize.w));
 }
 function sizeOf(p) {
@@ -544,6 +710,8 @@ async function openFull(full, autoRun = false) {
   panel.classList.remove("term-only");
   panel.hidden = false;
   document.body.classList.add("panel-open");
+  lastFull = full;
+  layerOpened("panel");
   $("#p-where").textContent = whereOf(full);
   langSel.value = LANG_NAME[lang] ? lang : "text";
   setTermMode(lang === "shell");
@@ -582,6 +750,7 @@ function markActive() {
   for (const { page, index } of active.full.parts) pages[page - 1]?.el.querySelector(`.cblock[data-index="${index}"]`)?.classList.add("active");
 }
 function closePanel() {
+  layerClosed("panel");
   panel.hidden = true;
   panel.classList.remove("term-only");
   document.body.classList.remove("panel-open");
@@ -668,6 +837,14 @@ $("#p-original").onclick = () => {
 }
 
 // ======================================================== running
+// The sandbox page is built from sandbox.js fetched here (so the offline cache serves it):
+// a sandboxed iframe has an opaque origin, which service workers don't serve.
+{
+  const f = $("#sandbox");
+  fetch("sandbox.js").then((r) => (r.ok ? r.text() : Promise.reject()))
+    .then((src) => { f.srcdoc = `<!doctype html><meta charset="utf-8"><script>${src.replace(/<\/script/gi, "<\\/script")}<\/script>`; })
+    .catch(() => { f.src = "sandbox.html"; });
+}
 const sandbox = new Sandbox($("#sandbox"));
 stopBtn.onclick = () => sandbox.reset();
 
@@ -888,6 +1065,8 @@ async function openTerminal() {
   active = { full: { text: "", startPage: currentPage, startIndex: -1, endPage: currentPage, pages: [], id: "terminal" }, key: "reader:terminal", lang: "shell", code: "", notes: [], edited: true, terminalOnly: true };
   panel.hidden = false;
   panel.classList.add("term-only");
+  document.body.classList.add("panel-open");
+  layerOpened("panel");
   $("#p-where").textContent = "Terminal";
   langSel.value = "shell";
   setTermMode(true);
@@ -989,7 +1168,7 @@ async function buildToc(flowToc = null) {
       li.appendChild(row);
       if (it.items?.length) { li.classList.add("closed"); li.appendChild(build(it.items, depth + 1)); }
       tw.onclick = (e) => { e.stopPropagation(); li.classList.toggle("closed"); tw.textContent = li.classList.contains("closed") ? "▸" : "▾"; };
-      row.onclick = () => { if (it.target && flow) flow.goTo(it.target); else if (it.dest) linkService.goToDestination(it.dest); else if (it.url) window.open(it.url, "_blank", "noopener"); };
+      row.onclick = () => { if (mobile.matches) hideToc(); if (it.target && flow) flow.goTo(it.target); else if (it.dest) linkService.goToDestination(it.dest); else if (it.url) window.open(it.url, "_blank", "noopener"); };
       if (it.target) li.dataset.target = it.target.split("#")[0];
       if (it.dest) resolved.push((async () => {
         try {
@@ -1004,7 +1183,7 @@ async function buildToc(flowToc = null) {
     return ul;
   };
   tree.appendChild(build(outline, 0));
-  $("#toc").hidden = !ls.get("reader:toc", true);
+  $("#toc").hidden = mobile.matches || !ls.get("reader:toc", true);
   btn.classList.toggle("on", !$("#toc").hidden);
   await Promise.all(resolved);
   highlightToc();
@@ -1031,6 +1210,7 @@ $("#btn-toc").onclick = () => {
   const t = $("#toc");
   t.hidden = !t.hidden;
   $("#btn-toc").classList.toggle("on", !t.hidden);
+  if (mobile.matches) return t.hidden ? layerClosed("toc") : layerOpened("toc");
   ls.set("reader:toc", !t.hidden);
   if (fit && kind === "pdf") zoomTo("fit");
 };
@@ -1079,7 +1259,6 @@ async function openFlowBook(rec) {
   const title = fb.title || rec.name.replace(/\.[^.]+$/, "");
   $("#book-title").textContent = title + (fb.author ? ` · ${fb.author}` : "");
   document.title = `${title} · Kodread`;
-  history.replaceState(null, "", `#b=${encodeURIComponent(rec.id)}`);
   flow = new FlowView({
     container: viewer,
     highlight: (src, lang) => (KodreadEditor.WORDS[lang] ? KodreadEditor.highlight(src, lang) : src.replace(/&/g, "&amp;").replace(/</g, "&lt;")),
@@ -1092,7 +1271,8 @@ async function openFlowBook(rec) {
   if (top && top[1] >= 20) { bookLang = top[0]; }
   codeLines = Object.entries(flow.langVotes || {}).filter(([l]) => RUNNABLE.has(l)).reduce((n, [, c]) => n + c, 0);
   applyCodeMode();
-  DB.patch(rec.id, { title, lang: bookLang, openedAt: Date.now() });
+  DB.patch(rec.id, { title, author: fb.author || rec.author || "", lang: bookLang, openedAt: Date.now() });
+  if (!rec.cover && fb.cover) imageCover(fb.cover.bytes, fb.cover.type).then((c) => c && DB.patch(rec.id, { cover: c }));
   // links inside the book
   viewer.onclick = (e) => {
     const a = e.target.closest("a[data-target]");
@@ -1138,6 +1318,7 @@ function fontStep(d) {
 // ======================================================== sidebar: contents / search / bookmarks / notes
 function showTab(name) {
   $("#toc").hidden = false;
+  layerOpened("toc");
   $("#btn-toc").classList.add("on");
   for (const t of document.querySelectorAll(".side-tabs button")) t.classList.toggle("on", t.dataset.tab === name);
   for (const pane of document.querySelectorAll(".side-pane")) pane.hidden = pane.dataset.pane !== name;
@@ -1368,6 +1549,8 @@ $("#note-text").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.
 $("#btn-settings").onclick = () => {
   const pop = $("#settings");
   pop.hidden = !pop.hidden;
+  if (pop.hidden) return layerClosed("settings");
+  layerOpened("settings");
   $("#set-relay").value = goRelay.url;
   $("#set-fs").textContent = ls.get("reader:fontSize", 19) + "px";
   $("#set-measure").value = ls.get("reader:measure", 44);
@@ -1391,19 +1574,130 @@ $("#set-fs-up").onclick = () => { fontStep(1); $("#set-fs").textContent = ls.get
 $("#set-measure").oninput = (e) => { ls.set("reader:measure", +e.target.value); applyFlowPrefs(); };
 $("#set-relay").onchange = (e) => { goRelay.url = e.target.value.trim(); toast(goRelay.url ? "Go builds will use your Go Playground relay" : "Go builds will use Compiler Explorer"); };
 document.addEventListener("mousedown", (e) => {
-  if (!$("#settings").hidden && !e.target.closest("#settings, #btn-settings")) $("#settings").hidden = true;
+  if (!$("#settings").hidden && !e.target.closest("#settings, #btn-settings")) { $("#settings").hidden = true; layerClosed("settings"); }
   if (!notePop.hidden && !e.target.closest("#note-pop, .hl-box, mark.hl")) notePop.hidden = true;
 });
 
 // ======================================================== opening files
 $("#btn-open").onclick = $("#btn-open2").onclick = () => $("#file").click();
 $("#file").onchange = (e) => { addFile(e.target.files[0]); e.target.value = ""; };
-$("#btn-home").onclick = () => { if (doc) { doc.destroy(); doc = null; } closePanel(); viewer.textContent = ""; viewer.classList.remove("flow"); kind = null; book = null; flow = null; document.body.classList.remove("is-flow"); showHome(); };
+function closeBook() {
+  if (doc) { doc.destroy(); doc = null; }
+  closePanel();
+  closeLayers();
+  viewer.textContent = ""; viewer.classList.remove("flow");
+  kind = null; book = null; flow = null;
+  document.body.classList.remove("is-flow");
+}
+$("#btn-home").onclick = () => {
+  // go back through history when the book was opened from the library, so the phone's back button stays in step
+  if (history.state?.book && history.state.fromHome) return history.back();
+  closeBook();
+  showHome();
+};
+$("#btn-open3").onclick = $("#tab-add").onclick = () => $("#file").click();
 for (const t of [document.body]) {
   t.addEventListener("dragover", (e) => { e.preventDefault(); $("#drop").classList.add("over"); });
   t.addEventListener("dragleave", (e) => { if (e.target === document.body || e.target.id === "drop") $("#drop").classList.remove("over"); });
   t.addEventListener("drop", (e) => { e.preventDefault(); $("#drop").classList.remove("over"); addFile(e.dataTransfer.files[0]); });
 }
+
+// ======================================================== phones: drawers, back button, immersive reading
+// On a phone the contents list slides in from the left, the code panel from the right,
+// settings rise from the bottom. Each one is a history entry, so the back button closes it.
+const layers = [];
+let skipPops = 0;
+function layerOpened(name) {
+  if (!mobile.matches || layers.includes(name)) return syncScrim();
+  // only one drawer at a time on a small screen: swap it in place in history
+  const swapping = layers.length > 0;
+  for (const other of layers.splice(0)) closeLayer(other);
+  layers.push(name);
+  history[swapping ? "replaceState" : "pushState"]({ ...(history.state || {}), layer: name }, "");
+  syncScrim();
+}
+function layerClosed(name) {
+  const i = layers.indexOf(name);
+  if (i < 0) return;
+  layers.splice(i, 1);
+  syncScrim();
+  if (history.state?.layer === name) { skipPops++; history.back(); }
+}
+function closeLayer(name) {
+  if (name === "toc") hideToc();
+  else if (name === "panel") closePanel();
+  else if (name === "settings") { $("#settings").hidden = true; layerClosed("settings"); }
+}
+function closeLayers() { for (const n of [...layers].reverse()) closeLayer(n); }
+function hideToc() { $("#toc").hidden = true; $("#btn-toc").classList.remove("on"); layerClosed("toc"); }
+function syncScrim() {
+  $("#scrim").hidden = !(mobile.matches && layers.length);
+  document.body.classList.toggle("drawer-open", mobile.matches && layers.length > 0);
+}
+$("#scrim").onclick = () => layers.length && closeLayer(layers[layers.length - 1]);
+window.addEventListener("popstate", async (e) => {
+  if (skipPops > 0) { skipPops--; return; }
+  if (layers.length) {
+    const name = layers.pop();
+    syncScrim();
+    if (name === "toc") { $("#toc").hidden = true; $("#btn-toc").classList.remove("on"); }
+    else if (name === "panel") closePanel();
+    else if (name === "settings") $("#settings").hidden = true;
+    return;
+  }
+  const m = location.hash.match(/b=([^&]+)/);
+  if (!m && book) { closeBook(); showHome(); }
+  else if (m && (!book || book.id !== decodeURIComponent(m[1]))) openBook(await DB.get(decodeURIComponent(m[1])));
+});
+mobile.addEventListener("change", () => { closeLayers(); if (fit && kind === "pdf") zoomTo("fit"); });
+
+// the code drawer handle on the right edge (coding books only)
+let lastFull = null;
+$("#code-handle").hidden = false;
+$("#code-handle").onclick = () => (lastFull ? openFull(lastFull) : openTerminal());
+{
+  // swipe in from the right edge to open it, swipe it back to the right to close
+  let sx = 0, sy = 0, from = null;
+  document.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; from = null;
+    if (!mobile.matches || !book) return;
+    if (panel.hidden && sx > innerWidth - 22 && !document.body.classList.contains("code-off")) from = "edge";
+    else if (!panel.hidden && e.target.closest(".p-head, .p-tabs, .p-out-head")) from = "panel";
+    else if ($("#toc").hidden && panel.hidden && sx < 18) from = "left";
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (!from) return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+    if (dy > Math.abs(dx)) return;
+    if (from === "edge" && dx < -50) $("#code-handle").click();
+    else if (from === "panel" && dx > 70) closePanel();
+    else if (from === "left" && dx > 50 && !$("#btn-toc").disabled) $("#btn-toc").click();
+    from = null;
+  }, { passive: true });
+}
+
+// immersive reading: bars slide away while you read down, come back when you scroll up or tap
+{
+  let lastY = 0;
+  viewer.addEventListener("scroll", () => {
+    if (!mobile.matches) return;
+    const y = viewer.scrollTop, dy = y - lastY;
+    if (Math.abs(dy) < 12) return;
+    document.body.classList.toggle("chrome-hidden", dy > 0 && y > 80);
+    lastY = y;
+  }, { passive: true });
+  viewer.addEventListener("click", (e) => {
+    if (!mobile.matches || e.target.closest("a, button, .chip, mark.hl, .hl-box, .annotationLayer section") || String(getSelection())) return;
+    document.body.classList.toggle("chrome-hidden");
+  });
+}
+
+// offline: cache the app with a service worker (not on localhost while developing)
+if ("serviceWorker" in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).has("sw")) {
+  navigator.serviceWorker?.register("sw.js").catch((e) => console.warn("[kodread] offline cache", e));
+}
+addEventListener("offline", () => toast("You're offline. Your books still work; running Go/C/Java needs the internet."));
 
 // ======================================================== start
 setTheme(ls.get("reader:theme", ls.get("reader:dark", false) ? "dark" : "light"));

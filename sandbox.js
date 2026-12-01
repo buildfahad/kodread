@@ -17,7 +17,7 @@ function loadScript(src) {
     const s = document.createElement("script");
     s.src = src;
     s.onload = resolve;
-    s.onerror = () => reject(new Error(`Could not load ${src}`));
+    s.onerror = () => reject(new Error(navigator.onLine ? `Could not load ${src}` : "This language needs the internet to load its runtime (Python, TypeScript and SQL aren't stored for offline use yet). JavaScript and the shell work offline."));
     document.head.appendChild(s);
   });
 }
