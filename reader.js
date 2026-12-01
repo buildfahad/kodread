@@ -456,7 +456,9 @@ async function renderPage(p) {
     const base = page.getViewport({ scale: 1 });
     if (Math.abs(base.width - (p.w || baseSize.w)) > 1 || Math.abs(base.height - (p.h || baseSize.h)) > 1) { p.w = base.width; p.h = base.height; applySize(p); }
     const vp = page.getViewport({ scale });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Text sharpness renders PDF pages at a higher resolution (capped so huge pages stay within canvas limits)
+    const boost = [1, 1.5, 2][sharpness] || 1;
+    const dpr = Math.min((window.devicePixelRatio || 1) * boost, 4, Math.sqrt(16e6 / (vp.width * vp.height)));
     const canvas = document.createElement("canvas");
     canvas.width = Math.floor(vp.width * dpr);
     canvas.height = Math.floor(vp.height * dpr);
@@ -1601,6 +1603,20 @@ for (const t of [document.body]) {
   t.addEventListener("dragleave", (e) => { if (e.target === document.body || e.target.id === "drop") $("#drop").classList.remove("over"); });
   t.addEventListener("drop", (e) => { e.preventDefault(); $("#drop").classList.remove("over"); addFile(e.dataTransfer.files[0]); });
 }
+
+// ---------- text sharpness: 0 normal, 1 sharp, 2 extra sharp
+let sharpness = ls.get("kodread:sharp", 0);
+function applySharpness() {
+  for (const x of [0, 1, 2]) document.body.classList.toggle("sharp-" + x, x === sharpness);
+  for (const b of document.querySelectorAll("[data-sharp-btn]")) b.classList.toggle("on", +b.dataset.sharpBtn === sharpness);
+}
+for (const b of document.querySelectorAll("[data-sharp-btn]")) b.onclick = () => {
+  sharpness = +b.dataset.sharpBtn;
+  ls.set("kodread:sharp", sharpness);
+  applySharpness();
+  rerenderPdf();
+};
+applySharpness();
 
 // ======================================================== phones: drawers, back button, immersive reading
 // On a phone the contents list slides in from the left, the code panel from the right,

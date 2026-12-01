@@ -425,3 +425,12 @@ body.code-off .flow-col pre.codeblock { cursor: auto; }
   #drop { padding: 18px 14px; }
   .toast { bottom: calc(76px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); }
 }
+
+/* text sharpness (⚙ Settings). PDFs also render at a higher resolution (reader.js). */
+body.sharp-1 .flow-col, body.sharp-2 .flow-col { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+body.sharp-1 .flow-col { font-weight: 450; }
+body.sharp-2 .flow-col { font-weight: 500; --ink2: var(--ink); }
+body.sharp-2.theme-light .flow-col { color: #000; }
+body.sharp-2.theme-sepia .flow-col { color: #2a1d0e; }
+body.sharp-2.theme-dark .flow-col { color: #f4f5f8; }
+body.sharp-2 .page canvas { filter: contrast(1.12); }
