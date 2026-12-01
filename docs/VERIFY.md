@@ -6,6 +6,8 @@ always-read file stays small. Grep it; do not read it whole.
 One line per claim: `- STATUS · area · what · evidence · ref`.
 
 ## Unseen
+- UNSEEN · pwa · "updated · tap to reload" toast in a long-lived tab · needs a real version change · 2026-12-01d
+- UNSEEN · flow · Pages-mode whole-line turns on a real phone / with narration following · emulation only · 2026-12-01d
 - UNSEEN · mobile · swipe/pinch/Pages mode on a real phone (iOS gesturestart, Android Chrome) · emulation only · 2026-12-01c
 - UNSEEN · footnotes · PDF detection beyond Learning Go; EPUBs with real epub:type notes · one PDF + synthetic HTML · 2026-12-01c
 - UNSEEN · go · GopherJS → Compiler Explorer fallback on a book generics example via the Run button · fallback path not run end to end · D11
@@ -21,6 +23,10 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Failed
 
 ## Verified
+- VERIFIED · epub · Dracula (Standard Ebooks) narrowest paragraph 208 → 315 px on Pixel 7, nothing overflows · Playwright · 2026-12-01d
+- VERIFIED · flow · Pages mode: 25 forward + 1 back turns, no line cut at top or mask edge · Playwright Pixel 7 · 2026-12-01d
+- VERIFIED · go · Run button on Learning Go p.119–120 uses GopherJS on the live site, 1.6 s, no Compiler Explorer requests · Playwright · D11
+- VERIFIED · terminal · run shows only command, output, prompt; Listen hidden on home · Playwright · 2026-12-01d
 - VERIFIED · mobile · phone PDF margins trimmed (Learning Go, 4 px page gap), pinch → 213 %, Pages mode one page/screen, swipe + edge tap turn · Playwright iPhone 13 / Pixel 7 · 2026-12-01c
 - VERIFIED · layout · desktop Scroll unchanged; Pages turns on wheel and ArrowDown · Playwright 1366×800 · 2026-12-01c
 - VERIFIED · footnotes · HTML sup/noteref bubbles without jumping; Learning Go p.174 marker → note bubble; narration skips marker + note · Playwright · 2026-12-01c
