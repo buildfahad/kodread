@@ -1,7 +1,7 @@
 {
   "name": "Kodread",
   "short_name": "Kodread",
-  "description": "Read coding books and run their examples.",
+  "description": "Read books. In coding books, run the examples.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#16171f",

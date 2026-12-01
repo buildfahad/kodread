@@ -1,8 +1,10 @@
 # Kodread
 
-Read coding books in your browser and run their examples.
+A book reader for your browser that can also run the code in coding books.
 
-Open a PDF, EPUB, Markdown, HTML or text file. Every code block gets a **▶ Run** button. The example opens in an editor beside the page, and its output shows underneath. There's also a terminal with a simulated bash, real git, and `go build` / `go run` / `go test`.
+Open a PDF, EPUB, Markdown, HTML or text file. Any book reads normally, with a table of contents, search, bookmarks, highlights, notes, themes, and a choice of font. In a coding book, every code block also gets a **▶ Run** button. The example opens in an editor beside the page, and its output shows underneath. There's also a terminal with a simulated bash, real git, and `go build` / `go run` / `go test`.
+
+The code tools appear only once Kodread finds real code in the book, so novels and other books stay clean. You can force them on or off for each book in ⚙ Settings.
 
 It's a static website: no server, no account, no install. Your books, notes and files stay in your browser.
 

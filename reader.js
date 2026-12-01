@@ -76,6 +76,24 @@ let currentPage = 1;
 const detectCache = new Map();  // page number -> Promise<{ blocks }>
 const langVotes = {};
 let bookLang = null;
+let codeLines = 0; // runnable lines found so far in this book (Auto code mode)
+
+// Code tools per book: "auto" shows them once real code turns up, "on"/"off" force it.
+// Novels and other non-coding books then read as a plain ebook reader.
+function codeMode() { return book?.code || "auto"; }
+function codeOn() {
+  const m = codeMode();
+  return m === "on" || (m === "auto" && (codeLines >= 8 || !!bookLang));
+}
+function applyCodeMode() {
+  const on = !book || codeOn();
+  document.body.classList.toggle("code-off", !on);
+  if (!on && !panel.hidden) closePanel();
+  for (const b of document.querySelectorAll("[data-code-btn]")) b.classList.toggle("on", b.dataset.codeBtn === codeMode());
+  const hint = $("#set-code-hint");
+  if (hint) hint.textContent = codeMode() !== "auto" ? (codeMode() === "on" ? "Run buttons and the terminal are always shown." : "Reading only: no Run buttons or terminal.")
+    : codeOn() ? `Found ${bookLang ? (LANG_NAME[bookLang] || bookLang) + " " : ""}code, so Run buttons are shown.` : "No code found yet, so this reads as a plain book.";
+}
 let observer = null;
 let theme = "light";            // light | sepia | dark
 let kind = null;                // "pdf" | "flow"
@@ -96,6 +114,7 @@ Object.assign(LANG_NAME, FORMAT_NAMES, { php: "PHP" });
 // ======================================================== library / opening
 async function showHome() {
   document.body.classList.add("no-book");
+  document.body.classList.remove("code-off");
   $("#home").hidden = false;
   $("#book-title").textContent = "";
   history.replaceState(null, "", location.pathname);
@@ -147,7 +166,9 @@ async function openBook(rec) {
   detectCache.clear();
   for (const k in langVotes) delete langVotes[k];
   bookLang = rec.lang || null;
+  codeLines = 0;
   book = rec;
+  applyCodeMode();
   book.bookmarks ||= [];
   book.highlights ||= [];
   $("#home").hidden = true;
@@ -318,9 +339,10 @@ async function renderPage(p) {
 function getDetect(num) {
   if (!detectCache.has(num)) {
     detectCache.set(num, doc.getPage(num).then(detectBlocks).then((det) => {
-      for (const b of det.blocks) if (RUNNABLE.has(b.lang)) langVotes[b.lang] = (langVotes[b.lang] || 0) + b.lineCount;
+      for (const b of det.blocks) if (RUNNABLE.has(b.lang)) { langVotes[b.lang] = (langVotes[b.lang] || 0) + b.lineCount; codeLines += b.lineCount; }
       const top = Object.entries(langVotes).sort((a, b) => b[1] - a[1])[0];
       if (top && top[1] >= 20 && top[0] !== bookLang) { bookLang = top[0]; DB.patch(book.id, { lang: bookLang }); }
+      if (!document.body.classList.contains("code-off") !== codeOn()) applyCodeMode();
       return det;
     }).catch((e) => { console.warn("[kodread] detect", num, e); return { blocks: [] }; }));
   }
@@ -1068,6 +1090,8 @@ async function openFlowBook(rec) {
   // the book's main language, for weak guesses
   const top = Object.entries(flow.langVotes || {}).filter(([l]) => RUNNABLE.has(l)).sort((a, b) => b[1] - a[1])[0];
   if (top && top[1] >= 20) { bookLang = top[0]; }
+  codeLines = Object.entries(flow.langVotes || {}).filter(([l]) => RUNNABLE.has(l)).reduce((n, [, c]) => n + c, 0);
+  applyCodeMode();
   DB.patch(rec.id, { title, lang: bookLang, openedAt: Date.now() });
   // links inside the book
   viewer.onclick = (e) => {
@@ -1083,18 +1107,22 @@ function onFlowScroll() {
   if (!flow) return;
   cancelAnimationFrame(viewer._raf);
   viewer._raf = requestAnimationFrame(() => {
+    if (!flow) return;
     const pct = Math.round(flow.progress() * 100);
     $("#page-input").value = pct + "%";
     $("#page-count").textContent = "read";
     const loc = flow.location();
     highlightToc(loc?.chapter);
     clearTimeout(onFlowScroll.t);
-    onFlowScroll.t = setTimeout(() => book && DB.patch(book.id, { lastLoc: loc, progress: flow.progress(), openedAt: Date.now() }), 700);
+    const f = flow, bk = book;
+    onFlowScroll.t = setTimeout(() => bk && f && DB.patch(bk.id, { lastLoc: loc, progress: f.progress(), openedAt: Date.now() }), 700);
   });
 }
 // reading preferences for reflowable books
 function applyFlowPrefs() {
-  const fs = ls.get("reader:fontSize", 19), width = ls.get("reader:measure", 44);
+  const fs = ls.get("reader:fontSize", 19), width = ls.get("reader:measure", 44), font = ls.get("reader:font", "serif");
+  document.documentElement.style.setProperty("--flow-font", font === "sans" ? 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' : '"Iowan Old Style", "Charter", "Georgia", "Cambria", serif');
+  for (const b of document.querySelectorAll("[data-font-btn]")) b.classList.toggle("on", b.dataset.fontBtn === font);
   document.documentElement.style.setProperty("--flow-fs", fs + "px");
   document.documentElement.style.setProperty("--flow-measure", width + "em");
   if (kind === "flow") $("#btn-zoom").textContent = `${fs}px`;
@@ -1343,6 +1371,19 @@ $("#btn-settings").onclick = () => {
   $("#set-relay").value = goRelay.url;
   $("#set-fs").textContent = ls.get("reader:fontSize", 19) + "px";
   $("#set-measure").value = ls.get("reader:measure", 44);
+  applyCodeMode();
+};
+for (const b of document.querySelectorAll("[data-code-btn]")) b.onclick = () => {
+  if (!book) return;
+  book.code = b.dataset.codeBtn === "auto" ? undefined : b.dataset.codeBtn;
+  DB.patch(book.id, { code: book.code });
+  applyCodeMode();
+};
+for (const b of document.querySelectorAll("[data-font-btn]")) b.onclick = () => {
+  const loc = flow?.location();
+  ls.set("reader:font", b.dataset.fontBtn);
+  applyFlowPrefs();
+  if (loc) requestAnimationFrame(() => flow.restore(loc));
 };
 for (const b of document.querySelectorAll("[data-theme-btn]")) b.onclick = () => { setTheme(b.dataset.themeBtn); rerenderPdf(); };
 $("#set-fs-down").onclick = () => { fontStep(-1); $("#set-fs").textContent = ls.get("reader:fontSize", 19) + "px"; };

@@ -273,3 +273,14 @@ body:not(.theme-dark) .flow-col pre code span[style] { color: #57606a !important
 #p-console #p-term { display: flex; padding: 0; background: transparent; border: 0; font: inherit; }
 #p-console #p-term[hidden] { display: none; }
 #panel.term-only #p-console { flex: 1 1 auto; }
+
+/* code tools off (per book: Auto finds no code, or the reader chose Off) */
+body.code-off .blocks, body.code-off .chip.flowchip, body.code-off #btn-term, body.code-off #settings .code-only { display: none; }
+body.code-off .flow-col pre.codeblock { cursor: auto; }
+#settings .seg { gap: 0; }
+#settings .seg button { flex: 1; background: var(--bg); color: var(--fg); border: 1px solid var(--line); padding: 6px 8px; cursor: pointer; font: inherit; }
+#settings .seg button + button { border-left: 0; }
+#settings .seg button:first-child { border-radius: 8px 0 0 8px; } #settings .seg button:last-child { border-radius: 0 8px 8px 0; }
+#settings .seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+#settings .f-sans { font-family: ui-sans-serif, system-ui, sans-serif; } #settings .f-serif { font-family: "Iowan Old Style", Charter, Georgia, serif; }
+.flow-col { font-family: var(--flow-font, "Iowan Old Style", "Charter", "Georgia", "Cambria", serif); }

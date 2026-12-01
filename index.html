@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kodread</title>
-  <meta name="description" content="Read coding books (PDF, EPUB) and run their examples in your browser.">
+  <meta name="description" content="A book reader for PDF, EPUB, Markdown and more. In coding books, run the examples right on the page.">
   <link rel="icon" href="icons/kodread.svg" type="image/svg+xml">
   <link rel="icon" href="icons/kodread-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="icons/kodread-180.png">
@@ -115,12 +115,16 @@
   <div id="settings" class="pop" hidden>
     <h3>Theme</h3>
     <div class="row"><button data-theme-btn="light" class="tb t-light">Light</button><button data-theme-btn="sepia" class="tb t-sepia">Sepia</button><button data-theme-btn="dark" class="tb t-dark">Dark</button></div>
+    <h3>Code in this book</h3>
+    <div class="row seg"><button data-code-btn="auto">Auto</button><button data-code-btn="on">On</button><button data-code-btn="off">Off</button></div>
+    <p id="set-code-hint" class="side-hint"></p>
     <h3>Text (EPUB, Markdown, HTML, text)</h3>
+    <div class="row seg"><button data-font-btn="serif" class="f-serif">Serif</button><button data-font-btn="sans" class="f-sans">Sans</button></div>
     <div class="row"><span>Size</span><span class="sp"></span><button id="set-fs-down" class="ib">A−</button><span id="set-fs" class="val"></span><button id="set-fs-up" class="ib">A+</button></div>
     <div class="row"><span>Width</span><span class="sp"></span><input id="set-measure" type="range" min="30" max="70" step="2"></div>
-    <h3>Faster Go (optional)</h3>
-    <input id="set-relay" type="url" placeholder="Go Playground relay URL" spellcheck="false">
-    <p class="side-hint">Go builds use Compiler Explorer (10–30 s for new code). A relay to the Go Playground makes them ~1 s: deploy <code>tools/go-relay.js</code> as a free Cloudflare Worker and paste its URL here.</p>
+    <h3 class="code-only">Faster Go (optional)</h3>
+    <input id="set-relay" class="code-only" type="url" placeholder="Go Playground relay URL" spellcheck="false">
+    <p class="side-hint code-only">Go builds use Compiler Explorer (10–30 s for new code). A relay to the Go Playground makes them ~1 s: deploy <code>tools/go-relay.js</code> as a free Cloudflare Worker and paste its URL here.</p>
   </div>
 
   <iframe id="sandbox" src="sandbox.html" sandbox="allow-scripts" hidden></iframe>
