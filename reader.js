@@ -8,6 +8,7 @@ import { imageRects, recolor, THEMES } from "./lib/darkpage.js";
 import { formatOf, openFlow } from "./lib/flowdoc.js";
 import { FlowView } from "./lib/flowview.js";
 import { SOURCES } from "./lib/discover.js";
+import { Narrator, VOICES, hasWebGPU } from "./lib/narrator.js";
 import { pdfCover, imageCover, coverHue } from "./lib/covers.js";
 import { anchor, quoteFromRange, wrapRange, unwrap, findAll, findInText } from "./lib/annotate.js";
 
@@ -1584,6 +1585,7 @@ document.addEventListener("mousedown", (e) => {
 $("#btn-open").onclick = $("#btn-open2").onclick = () => $("#file").click();
 $("#file").onchange = (e) => { addFile(e.target.files[0]); e.target.value = ""; };
 function closeBook() {
+  stopNarration();
   if (doc) { doc.destroy(); doc = null; }
   closePanel();
   closeLayers();
@@ -1603,6 +1605,159 @@ for (const t of [document.body]) {
   t.addEventListener("dragleave", (e) => { if (e.target === document.body || e.target.id === "drop") $("#drop").classList.remove("over"); });
   t.addEventListener("drop", (e) => { e.preventDefault(); $("#drop").classList.remove("over"); addFile(e.dataTransfer.files[0]); });
 }
+
+// ======================================================== narration (read aloud)
+// The reader supplies text block by block from the reading position onwards: paragraphs in
+// reflowable books, text-layer lines page by page in PDFs. Code blocks are skipped.
+const narrUi = $("#narr");
+const narrator = new Narrator({ viewer, onState: narrState });
+const BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, dt, dd, figcaption, td, th";
+function textNodesIn(el, skip) {
+  const out = [];
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+  while (w.nextNode()) out.push(w.currentNode);
+  return out;
+}
+function flowBlocks(start) {
+  const all = [...flow.col.querySelectorAll(BLOCKS)].filter((el) => !el.closest("pre, .chip") && !el.querySelector(BLOCKS));
+  let i = 0, startNode = null, startOffset = 0;
+  if (start) {
+    const hit = all.findIndex((el) => el.contains(start.node));
+    i = hit >= 0 ? hit : 0;
+    if (start.node.nodeType === 3) { startNode = start.node; startOffset = start.offset; }
+  } else {
+    const top = viewer.getBoundingClientRect().top + 8;
+    i = Math.max(0, all.findIndex((el) => el.getBoundingClientRect().bottom > top));
+  }
+  return async () => {
+    while (i < all.length) {
+      const el = all[i++];
+      const nodes = textNodesIn(el, "pre, .chip, sup, script, style");
+      if (!nodes.length) continue;
+      const sec = el.closest("section.chapter");
+      const b = { nodes, el, where: flow.chapterTitle?.(sec?.id) || "" };
+      if (startNode && el.contains(startNode)) { b.startNode = startNode; b.startOffset = startOffset; startNode = null; }
+      return b;
+    }
+    return null;
+  };
+}
+function pdfBlocks(start) {
+  let n = start ? +start.node.parentElement.closest(".page").dataset.num : currentPage;
+  let startNode = start?.node.nodeType === 3 ? start.node : null, startOffset = start?.offset || 0;
+  let lines = null, li = 0, page = null;
+  const top = viewer.getBoundingClientRect().top + 8;
+  let firstPage = !start;
+  return async () => {
+    for (;;) {
+      if (!lines || li >= lines.length) {
+        if (n > numPages) return null;
+        page = pages[n - 1];
+        if (page.state !== "done") { await renderPage(page); for (let k = 0; k < 60 && page.state !== "done"; k++) await new Promise((r) => setTimeout(r, 100)); }
+        const tl = page.el.querySelector(".textLayer");
+        const code = [...page.el.querySelectorAll(".cblock")].map((c) => c.getBoundingClientRect());
+        const spans = tl ? [...tl.querySelectorAll("span")].filter((sp) => !sp.querySelector("span") && sp.textContent.trim()) : [];
+        // group spans into lines, skipping code listings and lone page numbers
+        lines = [];
+        let cur = null;
+        for (const sp of spans) {
+          const r = sp.getBoundingClientRect();
+          const cy = r.top + r.height / 2;
+          if (code.some((c) => cy > c.top && cy < c.bottom && r.left < c.right && r.right > c.left)) continue;
+          if (/^\s*\d{1,4}\s*$/.test(sp.textContent)) continue;
+          if (cur && Math.abs(cur.cy - cy) < r.height * 0.6) cur.spans.push(sp);
+          else { cur = { cy, top: r.top, spans: [sp] }; lines.push(cur); }
+        }
+        li = 0;
+        if (startNode) { const k = lines.findIndex((l) => l.spans.some((sp) => sp.contains(startNode))); li = Math.max(0, k); }
+        else if (firstPage) { const k = lines.findIndex((l) => l.top > top - 4); li = k < 0 ? lines.length : k; }
+        firstPage = false;
+        n++;
+        if (!lines.length || li >= lines.length) { lines = null; continue; }
+      }
+      // a block = the rest of this page's lines, so sentences can run across line breaks
+      const ls = lines.slice(li);
+      li = lines.length;
+      const nodes = ls.flatMap((l) => l.spans.flatMap((sp) => textNodesIn(sp, ".chip")));
+      const b = { nodes, joiner: " ", el: page.el, where: `Page ${page.num}` };
+      if (startNode) { b.startNode = startNode; b.startOffset = startOffset; startNode = null; }
+      return b;
+    }
+  };
+}
+function startNarration(start = null) {
+  if (!book) return;
+  narrUi.hidden = false;
+  document.body.classList.add("narrating");
+  fillVoices();
+  narrator.start(kind === "flow" ? flowBlocks(start) : pdfBlocks(start), $("#book-title").textContent);
+}
+function narrState(st) {
+  const play = $("#narr-play"), status = $("#narr-status"), bar = $("#narr-bar");
+  if (st.where != null) $("#narr-where").textContent = st.where;
+  if (st.error) { status.textContent = st.error; status.classList.add("err"); } else status.classList.remove("err");
+  bar.style.width = "0";
+  if (st.state === "loading") {
+    play.textContent = "…";
+    if (st.progress != null && !st.buffering) { status.textContent = `Loading the ${st.what || "voice"}: ${Math.round(st.progress * 100)}% of ${Math.round((st.total || 0) / 1e6)} MB (downloaded once, then offline)`; bar.style.width = `${st.progress * 100}%`; }
+    else if (!st.error) status.textContent = st.buffering ? "Preparing the next sentence…" : narrator.modelReady ? "Preparing…" : "Starting the voice…";
+  } else if (st.state === "playing") { play.textContent = "❚❚"; play.title = "Pause (Space)"; if (!st.error) status.textContent = narrator.engine === "device" ? "Device voice" : narrator.rtf > 1.05 ? "This device is slow for this voice, so there may be pauses. Try a Natural voice." : narrator.engine === "kokoro" ? "Lifelike voice · keeps playing with the screen off" : "Natural voice · keeps playing with the screen off"; }
+  else if (st.state === "paused") { play.textContent = "▶"; play.title = "Play (Space)"; if (!st.error) status.textContent = "Paused"; }
+  else if (st.state === "idle") { play.textContent = "▶"; if (st.finished) status.textContent = "Finished."; }
+}
+async function fillVoices() {
+  const sel = $("#narr-voice");
+  const dev = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : [];
+  const gpu = await hasWebGPU();
+  const key = gpu + ":" + dev.length;
+  if (sel.dataset.key !== key) {
+    sel.dataset.key = key;
+    sel.textContent = "";
+    const group = (label, engine, disabled) => {
+      const g = document.createElement("optgroup");
+      g.label = label;
+      for (const v of VOICES.filter((v) => v.engine === engine)) { const o = new Option(`${v.name} · ${v.note}`, `${engine}:${v.id}`); o.disabled = disabled; g.appendChild(o); }
+      sel.appendChild(g);
+    };
+    group(gpu ? "Most lifelike (GPU · 326 MB once)" : "Most lifelike (needs a GPU with WebGPU)", "kokoro", !gpu);
+    group("Natural (any device · ~60 MB per voice once)", "piper", false);
+    if (dev.length) {
+      const g = document.createElement("optgroup");
+      g.label = "This device's voices (instant)";
+      const lang = (navigator.language || "en").slice(0, 2);
+      for (const v of dev.filter((v) => v.lang.startsWith(lang)).concat(dev.filter((v) => !v.lang.startsWith(lang))).slice(0, 40)) g.appendChild(new Option(`${v.name} (${v.lang})`, "device:" + v.voiceURI));
+      sel.appendChild(g);
+    }
+  }
+  await narrator.pickEngine();
+  sel.value = narrator.engine === "device" ? "device:" + narrator.deviceVoice : `${narrator.engine}:${narrator.voice}`;
+  $("#narr-speed").value = String(narrator.speed);
+}
+if (typeof speechSynthesis !== "undefined") speechSynthesis.onvoiceschanged = () => !narrUi.hidden && fillVoices();
+$("#narr-voice").onchange = (e) => {
+  const v = e.target.value, k = v.indexOf(":");
+  narrator.setVoice(v.slice(0, k), v.slice(k + 1));
+};
+$("#narr-speed").onchange = (e) => narrator.setSpeed(+e.target.value);
+$("#narr-play").onclick = () => (narrator.state === "idle" ? startNarration() : narrator.toggle());
+$("#narr-prev").onclick = () => narrator.prev();
+$("#narr-next").onclick = () => narrator.next();
+$("#narr-close").onclick = stopNarration;
+function stopNarration() { narrator.stop(); narrUi.hidden = true; document.body.classList.remove("narrating"); }
+$("#btn-listen").onclick = () => (narrUi.hidden ? startNarration() : stopNarration());
+$("#hl-read").onclick = () => {
+  const r = hlUi._where?.range;
+  hlUi.hidden = true;
+  if (!r) return;
+  const start = { node: r.startContainer, offset: r.startOffset };
+  getSelection().removeAllRanges();
+  startNarration(start);
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key !== " " || narrUi.hidden || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  e.preventDefault();
+  narrator.toggle();
+});
 
 // ---------- text sharpness: 0 normal, 1 sharp, 2 extra sharp
 let sharpness = ls.get("kodread:sharp", 0);
