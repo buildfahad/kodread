@@ -76,6 +76,9 @@ const DB = (() => {
 let doc = null, book = null, numPages = 0;
 let scale = 1, fit = true, gen = 0;
 let bookCrop = null; // PDF page margins to trim on phones: { x, y, w, h } as fractions of the page
+// Page turning: "scroll" (one long column) or "pages" (one page per screen, turned sideways)
+let layout = null;
+const paged = () => (layout ||= ls.get("kodread:layout", null) || (mobile.matches ? "pages" : "scroll")) === "pages";
 let pages = [];                 // { num, el, state, task, w, h }
 let baseSize = { w: 612, h: 792 };
 let currentPage = 1;
@@ -374,7 +377,10 @@ async function openBook(rec, { push = false } = {}) {
 function fitScale() {
   const c = crop();
   const avail = viewer.clientWidth - (mobile.matches ? 0 : 90);
-  return Math.max(0.3, Math.min(2.2, avail / (baseSize.w * (c ? c.w : 1))));
+  let s = avail / (baseSize.w * (c ? c.w : 1));
+  // pages: the whole page fits on the screen
+  if (paged()) s = Math.min(s, (viewer.clientHeight - (mobile.matches ? 0 : 24)) / (baseSize.h * (c ? c.h : 1)));
+  return Math.max(0.3, Math.min(2.2, s));
 }
 // On phones the page's own white margins are trimmed away, so the text fills the screen.
 const crop = () => (mobile.matches && kind === "pdf" ? bookCrop : null);
@@ -441,15 +447,26 @@ function applySize(p) {
   p.el.style.setProperty("--user-unit", 1);
   p.el.style.setProperty("--total-scale-factor", scale);
   const c = crop();
+  // pages: each page sits centred in a screen-high slot
+  p.pad = paged() ? Math.max(0, (viewer.clientHeight - (c ? c.h : 1) * h) / 2) : 0;
   if (c) {
     const left = Math.max(0, (viewer.clientWidth - c.w * w) / 2) - c.x * w;
-    p.el.style.margin = `${-c.y * h}px 0 ${-(1 - c.y - c.h) * h + 4}px ${left}px`;
+    p.el.style.margin = `${-c.y * h + p.pad}px 0 ${-(1 - c.y - c.h) * h + (paged() ? p.pad : 4)}px ${left}px`;
     p.el.style.clipPath = `inset(${c.y * h}px ${(1 - c.x - c.w) * w}px ${(1 - c.y - c.h) * h}px ${c.x * w}px)`;
-  } else p.el.style.margin = p.el.style.clipPath = "";
+  } else {
+    p.el.style.margin = paged() ? `${p.pad}px auto` : "";
+    p.el.style.clipPath = "";
+  }
   viewer.classList.toggle("cropped", !!c && fit);
+  viewer.classList.toggle("fitted", fit);
 }
-// where a page's visible part starts in the viewer
+// where a page's visible part starts in the viewer, and where its slot (screen) starts
 function pageTop(p) { const c = crop(); return p.el.offsetTop + (c ? c.y * (p.h || baseSize.h) * scale : 0); }
+function slotTop(p) { return pageTop(p) - (p.pad || 0); }
+function applyLayout() {
+  viewer.classList.toggle("paged", paged());
+  for (const b of document.querySelectorAll("[data-layout-btn]")) b.classList.toggle("on", b.dataset.layoutBtn === (paged() ? "pages" : "scroll"));
+}
 function onIntersect(entries) {
   for (const e of entries) {
     const p = pages[+e.target.dataset.num - 1];
@@ -1138,7 +1155,7 @@ function goToPage(n, pdfTop = null) {
   n = Math.max(1, Math.min(numPages, n | 0));
   const p = pages[n - 1];
   if (!p) return;
-  let y = pageTop(p) - (crop() ? 0 : 12);
+  let y = paged() ? slotTop(p) : pageTop(p) - (crop() ? 0 : 12);
   if (pdfTop !== null) y = p.el.offsetTop + Math.max(0, ((p.h || baseSize.h) - pdfTop) * scale) - 20;
   viewer.scrollTop = y;
   setCurrent(n);
@@ -1158,7 +1175,7 @@ viewer.addEventListener("scroll", () => {
   viewer._raf = requestAnimationFrame(() => {
     const y = viewer.scrollTop + viewer.clientHeight * 0.3;
     let lo = 0, hi = pages.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (pageTop(pages[mid]) <= y) lo = mid; else hi = mid - 1; }
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (slotTop(pages[mid]) <= y) lo = mid; else hi = mid - 1; }
     setCurrent(lo + 1);
   });
 });
@@ -1175,7 +1192,7 @@ function zoomTo(z) {
   else { fit = false; scale = Math.max(0.4, Math.min(4, z)); }
   gen++;
   for (const pg of pages) { unrender(pg); applySize(pg); }
-  if (p) viewer.scrollTop = p.el.offsetTop + within * p.el.offsetHeight;
+  if (p) viewer.scrollTop = paged() && fit ? slotTop(p) : p.el.offsetTop + within * p.el.offsetHeight;
   updateZoomLabel();
   book && DB.patch(book.id, { fit, scale });
   // re-trigger rendering of what's visible
@@ -1296,6 +1313,7 @@ document.addEventListener("keydown", (e) => {
   else if ((e.ctrlKey || e.metaKey) && e.key === "f" && book) { e.preventDefault(); showTab("search"); $("#search-q").focus(); }
   else if (e.key === "Escape" && !panel.hidden) closePanel();
   else if (e.key === "t" && !e.ctrlKey && !e.metaKey && book) $("#btn-toc").click();
+  else if (paged() && book && ["ArrowDown", "PageDown", "ArrowRight", "ArrowUp", "PageUp", "ArrowLeft"].includes(e.key) && !e.ctrlKey) { e.preventDefault(); turnPage(/Down|Right/.test(e.key) ? 1 : -1); }
   else if ((e.key === "ArrowRight" || e.key === "n") && !e.ctrlKey && kind === "flow") viewer.scrollBy({ top: viewer.clientHeight * 0.9, behavior: "smooth" });
   else if ((e.key === "ArrowLeft" || e.key === "p") && !e.ctrlKey && kind === "flow") viewer.scrollBy({ top: -viewer.clientHeight * 0.9, behavior: "smooth" });
   else if ((e.key === "ArrowRight" || e.key === "n") && doc && !e.ctrlKey) goToPage(currentPage + 1);
@@ -1913,6 +1931,8 @@ $("#code-handle").onclick = () => (lastFull ? openFull(lastFull) : openTerminal(
   }, { passive: true });
   viewer.addEventListener("click", (e) => {
     if (!mobile.matches || e.target.closest("a, button, .chip, mark.hl, .hl-box, .annotationLayer section") || String(getSelection())) return;
+    // pages: tap the left or right quarter to turn, the middle to show/hide the bars
+    if (paged() && (e.clientX < innerWidth * 0.25 || e.clientX > innerWidth * 0.75)) return turnPage(e.clientX < innerWidth / 2 ? -1 : 1);
     document.body.classList.toggle("chrome-hidden");
   });
 }
@@ -1941,7 +1961,7 @@ viewer.addEventListener("scroll", closeNote, { passive: true });
       const r = viewer.getBoundingClientRect(), [a, b] = e.touches;
       pinch = { d: dist(e.touches), f: 1 };
       viewer.style.transformOrigin = `${(a.clientX + b.clientX) / 2 - r.left}px ${(a.clientY + b.clientY) / 2 - r.top}px`;
-    } else if (e.touches.length === 1 && mobile.matches) {
+    } else if (e.touches.length === 1 && paged()) {
       const t = e.touches[0];
       if (t.clientX > 18 && t.clientX < innerWidth - 22) swipe = { x: t.clientX, y: t.clientY, at: performance.now(), sl: viewer.scrollLeft };
     }
@@ -1971,8 +1991,32 @@ viewer.addEventListener("scroll", closeNote, { passive: true });
     if (ok && atEdge) turnPage(dx < 0 ? 1 : -1);
   }, { passive: true });
 }
+// pages: the mouse wheel turns pages (unless zoomed in, then it pans)
+viewer.addEventListener("wheel", (e) => {
+  if (!book || !paged() || e.ctrlKey || (kind === "pdf" && !fit) || Math.abs(e.deltaY) < 4) return;
+  e.preventDefault();
+  if (performance.now() - (turnPage.at || 0) < 350) return;
+  turnPage(Math.sign(e.deltaY));
+}, { passive: false });
+for (const b of document.querySelectorAll("[data-layout-btn]")) b.onclick = () => {
+  layout = b.dataset.layoutBtn;
+  ls.set("kodread:layout", layout);
+  applyLayout();
+  if (kind === "pdf" && doc) zoomTo(fit ? "fit" : scale);
+};
+applyLayout();
+// narration keeps its place by turning pages instead of scrolling
+narrator.onFollow = (r) => {
+  if (!paged()) return false;
+  const b = r.getBoundingClientRect(), v = viewer.getBoundingClientRect();
+  if (b.top >= v.top && b.bottom <= v.bottom) return true;
+  const pg = kind === "pdf" && r.startContainer.parentElement?.closest(".page");
+  if (pg) goToPage(+pg.dataset.num); else viewer.scrollTop += b.top - v.top - 16;
+  return true;
+};
 function turnPage(dir) {
-  if (kind === "flow") viewer.scrollBy({ top: dir * (viewer.clientHeight - 48) });
+  turnPage.at = performance.now();
+  if (kind === "flow") viewer.scrollBy({ top: dir * (viewer.clientHeight - 32) });
   else if (pages.length) goToPage(currentPage + dir);
   if (theme !== "eink") viewer.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
 }

@@ -6,7 +6,7 @@
 //   cover images from book sites: cache first
 //   everything else (Compiler Explorer, searches, downloads): straight to the network
 
-const VERSION = "kodread-v6";
+const VERSION = "kodread-v7";
 const APP = `${VERSION}-app`, CDN = `${VERSION}-cdn`, COVERS = "kodread-covers";
 const CORE = [
   "./", "index.html", "reader.css", "reader.js", "manifest.webmanifest", "sandbox.html", "sandbox.js",

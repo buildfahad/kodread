@@ -490,3 +490,13 @@ body.narrating #btn-listen { background: color-mix(in srgb, var(--accent) 22%, t
 .note-pop p + p { margin-top: .6em; }
 @keyframes note-in { from { opacity: 0; transform: translateY(4px); } }
 #viewer.flow [data-note=ref], #viewer.flow sup a[data-target] { cursor: pointer; text-decoration: none; padding: 0 2px; }
+
+/* page turning: pages mode shows one page per screen; no free scrolling unless zoomed in */
+#viewer.paged:not(.flow) { display: flex; flex-direction: column; align-items: flex-start; padding: 0; }
+#viewer.paged:not(.flow) .page { flex-shrink: 0; }
+#viewer.paged.fitted:not(.flow), #viewer.paged.flow { overflow: hidden; }
+/* pages on phones: the space around the page is the page's colour, so the screen reads as one sheet */
+#viewer.paged.cropped { background: #fff; }
+body.theme-sepia #viewer.paged.cropped { background: #f4ecd8; }
+body.theme-dark #viewer.paged.cropped { background: rgb(30, 32, 41); }
+body.theme-eink #viewer.paged.cropped { background: #ebeae4; }
