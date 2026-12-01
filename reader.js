@@ -936,7 +936,6 @@ function updateFileTab() {
   const lang = langSel.value;
   $("#p-file").textContent = active?.terminalOnly ? "terminal" : lang === "shell" ? "commands.sh" : RUNNABLE.has(lang) ? fileFor(lang) : "book.txt";
 }
-const fmtMs = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 let running = false;
 async function run() {
@@ -952,7 +951,6 @@ async function run() {
   const remote = !LANGS[lang].local;
   stopBtn.hidden = remote;
   let code = 1;
-  const t0 = performance.now();
   try {
     if (lang === "go") { const fixed = goFixImports(ta.value); if (fixed !== ta.value) { setCode(fixed); saveActive(); } }
     await sh.fs.mkdir(dir, { recursive: true });
@@ -970,11 +968,9 @@ async function run() {
   } catch (e) {
     out("stderr", String(e?.message || e) + "\n");
   }
-  const ms = Math.round(performance.now() - t0);
   ensureNewline();
   if (code === "killed") out("bad", "■ stopped\n");
-  else if (String(code) !== "0") out("bad", `[exit status ${code} · ${fmtMs(ms)}]\n`);
-  else out("status", `[done in ${fmtMs(ms)}]\n`);
+  else if (String(code) !== "0") out("bad", `exit status ${code}\n`); // like go run; success prints nothing
   sh.last = code === "killed" ? 130 : Number(code) || 0;
   termPrompt.textContent = sh.prompt();
   updateCwd();
@@ -1023,6 +1019,8 @@ runBtn.onclick = () => run();
 
 // ======================================================== terminal (simulated shell)
 const termRow = $("#p-term"), termInput = $("#p-cmd"), termPrompt = $("#p-prompt");
+// the hint disappears once you have typed a command
+termInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && termInput.value.trim()) termInput.placeholder = ""; });
 let shell = null, shellFor = null;
 async function ensureShell() {
   const id = book?.id || "scratch";
@@ -1069,7 +1067,7 @@ function setTermMode(on) {
 function updateCwd() { if (shell) $("#p-cwd").textContent = shell.prompt().replace(/^[^:]+:/, "").replace(/\$ $/, ""); }
 function ensureNewline() { if (outEl.textContent && !outEl.textContent.endsWith("\n")) out("stdout", "\n"); }
 function termEcho(sh, line) { ensureNewline(); out("echo", sh.prompt() + line + "\n"); }
-function termIntro() { out("info", `Kodread terminal (simulated, runs in your browser). ▶ Run executes the editor here; you can also type commands. 'help' lists them.\n`); }
+function termIntro() {} // no banner: the prompt's placeholder says what it is
 function termOut(kind, text) {
   if (text.includes("\x0c")) { clearOut(); text = text.replace(/\x0c/g, ""); if (!text) return; }
   out(kind === "info" ? "info" : kind, text);
