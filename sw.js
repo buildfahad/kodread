@@ -6,12 +6,12 @@
 //   cover images from book sites: cache first
 //   everything else (Compiler Explorer, searches, downloads): straight to the network
 
-const VERSION = "kodread-v5";
+const VERSION = "kodread-v6";
 const APP = `${VERSION}-app`, CDN = `${VERSION}-cdn`, COVERS = "kodread-covers";
 const CORE = [
   "./", "index.html", "reader.css", "reader.js", "manifest.webmanifest", "sandbox.html", "sandbox.js",
   "lib/annotate.js", "lib/bookcode.js", "lib/darkpage.js", "lib/editor.js", "lib/flowdoc.js", "lib/flowview.js",
-  "lib/runners.js", "lib/shell.js", "lib/vfs.js", "lib/discover.js", "lib/covers.js", "lib/narrator.js", "lib/narrator-worker.js",
+  "lib/runners.js", "lib/shell.js", "lib/vfs.js", "lib/discover.js", "lib/covers.js", "lib/narrator.js", "lib/narrator-worker.js", "lib/footnotes.js",
   "vendor/fflate/fflate.umd.js", "vendor/isomorphic-git/isomorphic-git.umd.min.js", "vendor/marked/marked.min.js",
   "vendor/pdfjs/layers.css", "vendor/pdfjs/pdf.min.mjs", "vendor/pdfjs/pdf.worker.min.mjs",
   "icons/kodread.svg", "icons/kodread-32.png", "icons/kodread-180.png", "icons/kodread-192.png", "icons/kodread-512.png",

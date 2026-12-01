@@ -1,14 +1,15 @@
 // Kodread — read coding books (PDF, EPUB, Markdown, HTML, text) and run their examples.
 import * as pdfjsLib from "./vendor/pdfjs/pdf.min.mjs";
 import { detectBlocks, guessLang, replToCode, prepareGo, prepareC, printUnusedGo, continues, joinBlocks, FORMAT_NAMES } from "./lib/bookcode.js";
-import { LANGS, RUNNABLE, ceRun, goRun, goFixImports, goRelay, Sandbox } from "./lib/runners.js";
+import { LANGS, RUNNABLE, ceRun, goRun, goFixImports, goRelay, goBrowser, Sandbox } from "./lib/runners.js";
 import { VFS } from "./lib/vfs.js";
 import { Shell } from "./lib/shell.js";
 import { imageRects, recolor, THEMES } from "./lib/darkpage.js";
 import { formatOf, openFlow } from "./lib/flowdoc.js";
 import { FlowView } from "./lib/flowview.js";
 import { SOURCES } from "./lib/discover.js";
-import { Narrator, VOICES, hasWebGPU } from "./lib/narrator.js";
+import { Narrator, VOICES, hasWebGPU, isPhone } from "./lib/narrator.js";
+import { showNote, closeNote, flowNote, FLOW_SKIP_BLOCK, flowSkipText, pdfNotes, pdfMarkerAt, pdfSkipSpans } from "./lib/footnotes.js";
 import { pdfCover, imageCover, coverHue } from "./lib/covers.js";
 import { anchor, quoteFromRange, wrapRange, unwrap, findAll, findInText } from "./lib/annotate.js";
 
@@ -74,6 +75,7 @@ const DB = (() => {
 // ======================================================== state
 let doc = null, book = null, numPages = 0;
 let scale = 1, fit = true, gen = 0;
+let bookCrop = null; // PDF page margins to trim on phones: { x, y, w, h } as fractions of the page
 let pages = [];                 // { num, el, state, task, w, h }
 let baseSize = { w: 612, h: 792 };
 let currentPage = 1;
@@ -360,16 +362,53 @@ async function openBook(rec, { push = false } = {}) {
   const vp = first.getViewport({ scale: 1 });
   baseSize = { w: vp.width, h: vp.height };
   fit = rec.fit ?? true;
+  bookCrop = rec.crop?.v === 1 ? rec.crop.box : null;
   scale = fit ? fitScale() : rec.scale || 1;
   buildPages();
+  if (!rec.crop) detectCrop().then((box) => { if (book?.id !== rec.id) return; DB.patch(rec.id, { crop: { v: 1, box } }); bookCrop = box; if (box && mobile.matches) zoomTo(fit ? "fit" : scale); });
   buildToc();
   goToPage(rec.lastPage || 1);
 }
 
 // ======================================================== pages
 function fitScale() {
-  const avail = viewer.clientWidth - (mobile.matches ? 12 : 90);
-  return Math.max(0.5, Math.min(2.2, avail / baseSize.w));
+  const c = crop();
+  const avail = viewer.clientWidth - (mobile.matches ? 0 : 90);
+  return Math.max(0.3, Math.min(2.2, avail / (baseSize.w * (c ? c.w : 1))));
+}
+// On phones the page's own white margins are trimmed away, so the text fills the screen.
+const crop = () => (mobile.matches && kind === "pdf" ? bookCrop : null);
+// The book's text area: the union of what's printed on a few sample pages
+async function detectCrop() {
+  const n = numPages, x = [1, 0], y = [1, 0];
+  let got = 0;
+  for (const num of new Set([0.15, 0.3, 0.45, 0.6, 0.75, 0.9].map((f) => Math.max(1, Math.min(n, Math.round(n * f)))))) {
+    try {
+      const page = await doc.getPage(num);
+      const vp = page.getViewport({ scale: 240 / page.getViewport({ scale: 1 }).width });
+      const c = document.createElement("canvas");
+      c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let a = c.width, b = c.height, e = -1, f = -1;
+      for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) {
+        const k = (j * c.width + i) * 4;
+        if (d[k] + d[k + 1] + d[k + 2] < 660) { if (i < a) a = i; if (i > e) e = i; if (j < b) b = j; if (j > f) f = j; }
+      }
+      if (e < 0) continue;
+      got++;
+      x[0] = Math.min(x[0], a / c.width); x[1] = Math.max(x[1], (e + 1) / c.width);
+      y[0] = Math.min(y[0], b / c.height); y[1] = Math.max(y[1], (f + 1) / c.height);
+    } catch {}
+  }
+  if (!got) return null;
+  const px = 0.025, py = 0.02;
+  const box = { x: Math.max(0, x[0] - px), y: Math.max(0, y[0] - py) };
+  box.w = Math.min(1, x[1] + px) - box.x;
+  box.h = Math.min(1, y[1] + py) - box.y;
+  return box.w < 0.95 || box.h < 0.95 ? box : null;
 }
 function sizeOf(p) {
   return { w: (p.w || baseSize.w) * scale, h: (p.h || baseSize.h) * scale };
@@ -401,7 +440,16 @@ function applySize(p) {
   p.el.style.setProperty("--scale-factor", scale);
   p.el.style.setProperty("--user-unit", 1);
   p.el.style.setProperty("--total-scale-factor", scale);
+  const c = crop();
+  if (c) {
+    const left = Math.max(0, (viewer.clientWidth - c.w * w) / 2) - c.x * w;
+    p.el.style.margin = `${-c.y * h}px 0 ${-(1 - c.y - c.h) * h + 4}px ${left}px`;
+    p.el.style.clipPath = `inset(${c.y * h}px ${(1 - c.x - c.w) * w}px ${(1 - c.y - c.h) * h}px ${c.x * w}px)`;
+  } else p.el.style.margin = p.el.style.clipPath = "";
+  viewer.classList.toggle("cropped", !!c && fit);
 }
+// where a page's visible part starts in the viewer
+function pageTop(p) { const c = crop(); return p.el.offsetTop + (c ? c.y * (p.h || baseSize.h) * scale : 0); }
 function onIntersect(entries) {
   for (const e of entries) {
     const p = pages[+e.target.dataset.num - 1];
@@ -849,6 +897,7 @@ $("#p-original").onclick = () => {
     .catch(() => { f.src = "sandbox.html"; });
 }
 const sandbox = new Sandbox($("#sandbox"));
+goBrowser.sandbox = sandbox;
 stopBtn.onclick = () => sandbox.reset();
 
 // Each example gets its own folder in the book's workspace; Run saves the editor there and
@@ -1089,7 +1138,7 @@ function goToPage(n, pdfTop = null) {
   n = Math.max(1, Math.min(numPages, n | 0));
   const p = pages[n - 1];
   if (!p) return;
-  let y = p.el.offsetTop - 12;
+  let y = pageTop(p) - (crop() ? 0 : 12);
   if (pdfTop !== null) y = p.el.offsetTop + Math.max(0, ((p.h || baseSize.h) - pdfTop) * scale) - 20;
   viewer.scrollTop = y;
   setCurrent(n);
@@ -1109,7 +1158,7 @@ viewer.addEventListener("scroll", () => {
   viewer._raf = requestAnimationFrame(() => {
     const y = viewer.scrollTop + viewer.clientHeight * 0.3;
     let lo = 0, hi = pages.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (pages[mid].el.offsetTop <= y) lo = mid; else hi = mid - 1; }
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (pageTop(pages[mid]) <= y) lo = mid; else hi = mid - 1; }
     setCurrent(lo + 1);
   });
 });
@@ -1219,7 +1268,7 @@ $("#btn-toc").onclick = () => {
 };
 // Themes: light, sepia, dark. PDF pages are recoloured after rendering (lib/darkpage.js),
 // reflowable books just restyle. Re-render PDF pages when the theme changes.
-const THEME_ORDER = ["light", "sepia", "dark"];
+const THEME_ORDER = ["light", "sepia", "dark", "eink"];
 function setTheme(t) {
   theme = THEME_ORDER.includes(t) ? t : "light";
   for (const x of THEME_ORDER) document.body.classList.toggle("theme-" + x, x === theme);
@@ -1279,7 +1328,10 @@ async function openFlowBook(rec) {
   // links inside the book
   viewer.onclick = (e) => {
     const a = e.target.closest("a[data-target]");
-    if (a) { e.preventDefault(); flow.goTo(a.dataset.target); }
+    if (!a) return;
+    e.preventDefault();
+    const note = flowNote(a, flow.col);
+    if (note) { e.stopPropagation(); showNote(a, note); } else flow.goTo(a.dataset.target);
   };
   applyFlowPrefs();
   applyFlowHighlights();
@@ -1619,7 +1671,7 @@ function textNodesIn(el, skip) {
   return out;
 }
 function flowBlocks(start) {
-  const all = [...flow.col.querySelectorAll(BLOCKS)].filter((el) => !el.closest("pre, .chip") && !el.querySelector(BLOCKS));
+  const all = [...flow.col.querySelectorAll(BLOCKS)].filter((el) => !el.closest("pre, .chip, " + FLOW_SKIP_BLOCK) && !el.querySelector(BLOCKS));
   let i = 0, startNode = null, startOffset = 0;
   if (start) {
     const hit = all.findIndex((el) => el.contains(start.node));
@@ -1632,7 +1684,7 @@ function flowBlocks(start) {
   return async () => {
     while (i < all.length) {
       const el = all[i++];
-      const nodes = textNodesIn(el, "pre, .chip, sup, script, style");
+      const nodes = textNodesIn(el, "pre, .chip, sup, script, style, [data-note]").filter((n) => !flowSkipText(n));
       if (!nodes.length) continue;
       const sec = el.closest("section.chapter");
       const b = { nodes, el, where: flow.chapterTitle?.(sec?.id) || "" };
@@ -1656,7 +1708,8 @@ function pdfBlocks(start) {
         if (page.state !== "done") { await renderPage(page); for (let k = 0; k < 60 && page.state !== "done"; k++) await new Promise((r) => setTimeout(r, 100)); }
         const tl = page.el.querySelector(".textLayer");
         const code = [...page.el.querySelectorAll(".cblock")].map((c) => c.getBoundingClientRect());
-        const spans = tl ? [...tl.querySelectorAll("span")].filter((sp) => !sp.querySelector("span") && sp.textContent.trim()) : [];
+        const notes = pdfSkipSpans(page.el); // footnote numbers and the notes themselves
+        const spans = tl ? [...tl.querySelectorAll("span")].filter((sp) => !sp.querySelector("span") && sp.textContent.trim() && !notes.has(sp)) : [];
         // group spans into lines, skipping code listings and lone page numbers
         lines = [];
         let cur = null;
@@ -1719,7 +1772,7 @@ async function fillVoices() {
       for (const v of VOICES.filter((v) => v.engine === engine)) { const o = new Option(`${v.name} · ${v.note}`, `${engine}:${v.id}`); o.disabled = disabled; g.appendChild(o); }
       sel.appendChild(g);
     };
-    group(gpu ? "Most lifelike (GPU · 326 MB once)" : "Most lifelike (needs a GPU with WebGPU)", "kokoro", !gpu);
+    if (!isPhone()) group(gpu ? "Most lifelike (GPU · 326 MB once)" : "Most lifelike (needs a GPU with WebGPU)", "kokoro", !gpu);
     group("Natural (any device · ~60 MB per voice once)", "piper", false);
     if (dev.length) {
       const g = document.createElement("optgroup");
@@ -1862,6 +1915,66 @@ $("#code-handle").onclick = () => (lastFull ? openFull(lastFull) : openTerminal(
     if (!mobile.matches || e.target.closest("a, button, .chip, mark.hl, .hl-box, .annotationLayer section") || String(getSelection())) return;
     document.body.classList.toggle("chrome-hidden");
   });
+}
+
+// footnotes in PDFs: tap the small number to read the note in a bubble
+viewer.addEventListener("click", (e) => {
+  if (kind !== "pdf" || String(getSelection())) return;
+  const m = pdfMarkerAt(e.clientX, e.clientY);
+  const note = m && pdfNotes(m.page).find((n) => n.mark === m.mark);
+  if (!note) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showNote(m.span, note.text);
+}, true);
+viewer.addEventListener("scroll", closeNote, { passive: true });
+
+// phones: pinch zooms the page (not the app around it); swipe left/right turns the page
+{
+  let pinch = null, swipe = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  document.addEventListener("gesturestart", (e) => e.preventDefault()); // iOS Safari page zoom
+  viewer.addEventListener("touchstart", (e) => {
+    swipe = null;
+    if (!book) return;
+    if (e.touches.length === 2) {
+      const r = viewer.getBoundingClientRect(), [a, b] = e.touches;
+      pinch = { d: dist(e.touches), f: 1 };
+      viewer.style.transformOrigin = `${(a.clientX + b.clientX) / 2 - r.left}px ${(a.clientY + b.clientY) / 2 - r.top}px`;
+    } else if (e.touches.length === 1 && mobile.matches) {
+      const t = e.touches[0];
+      if (t.clientX > 18 && t.clientX < innerWidth - 22) swipe = { x: t.clientX, y: t.clientY, at: performance.now(), sl: viewer.scrollLeft };
+    }
+  }, { passive: true });
+  viewer.addEventListener("touchmove", (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch.f = Math.max(0.5, Math.min(3, dist(e.touches) / pinch.d));
+    viewer.style.transform = `scale(${pinch.f})`;
+  }, { passive: false });
+  viewer.addEventListener("touchend", (e) => {
+    if (pinch && e.touches.length < 2) {
+      const f = pinch.f;
+      pinch = null;
+      viewer.style.transform = "";
+      if (Math.abs(f - 1) < 0.08) return;
+      if (kind === "flow") return fontStep(Math.max(-4, Math.min(4, Math.round((f - 1) * 6))) || Math.sign(f - 1));
+      const s = scale * f, fs = fitScale();
+      return zoomTo(s < fs * 1.08 ? "fit" : s);
+    }
+    if (!swipe || e.touches.length) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+    const ok = Math.abs(dx) > 60 && Math.abs(dx) > 1.6 * Math.abs(dy) && performance.now() - swipe.at < 700 && !String(getSelection());
+    // a zoomed-in page pans sideways first; it turns once you're at its edge
+    const atEdge = viewer.scrollWidth <= viewer.clientWidth + 2 || viewer.classList.contains("cropped") || (dx < 0 ? swipe.sl + viewer.clientWidth >= viewer.scrollWidth - 2 : swipe.sl <= 1);
+    swipe = null;
+    if (ok && atEdge) turnPage(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+function turnPage(dir) {
+  if (kind === "flow") viewer.scrollBy({ top: dir * (viewer.clientHeight - 48) });
+  else if (pages.length) goToPage(currentPage + dir);
+  if (theme !== "eink") viewer.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 
 // offline: cache the app with a service worker (not on localhost while developing)

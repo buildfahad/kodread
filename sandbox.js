@@ -3,11 +3,14 @@
 //   JavaScript -> real ES modules (blob URLs) + Kodread's own unit_test helper
 //   TypeScript -> real TypeScript compiler (type-check like tsc), then as JS
 //   SQL        -> SQLite (sql.js, WebAssembly)
+//   Go         -> GopherJS (Go 1.19 compiled to JS in the browser); the page falls back to
+//                 Compiler Explorer for what it can't build (generics, newer packages)
 
 const CDN = "https://cdn.jsdelivr.net";
 const PYODIDE_URL = `${CDN}/pyodide/v0.26.4/full/`;
 const TS_URL = `${CDN}/npm/typescript@5.6.3/lib/`;
 const SQLJS_URL = `${CDN}/npm/sql.js@1.10.3/dist/`;
+const GO2JS_URL = `${CDN}/npm/@live-codes/go2js@0.5.3/build`;
 
 let currentId = null;
 const post = (kind, text = "") => parent.postMessage({ __bdr: true, id: currentId, kind, text }, "*");
@@ -364,6 +367,37 @@ async function runTS({ files, tests, submit }) {
   return runModules(js, t.length ? t : Object.keys(js), submit);
 }
 
+// ============================== Go (GopherJS) ==============================
+const loadGo = once(async () => {
+  post("info", "Loading the Go compiler (first run only, ~5 MB)…\n");
+  await loadScript(GO2JS_URL + "/go2js-compile.js");
+  return globalThis.go2jsCompile;
+});
+async function runGo({ source }) {
+  const compile = await loadGo();
+  const [err, js] = await new Promise((res) => compile(source, GO2JS_URL, (e, j) => res([e, j])));
+  if (err) { post("goerr", String(err)); return { code: 2, tests: false }; }
+  return new Promise((resolve) => {
+    const saved = [console.log, console.error, console.warn];
+    let done = false;
+    const finish = (code) => {
+      if (done) return;
+      done = true;
+      try { globalThis.__goFlush?.(); } catch {}
+      [console.log, console.error, console.warn] = saved;
+      removeEventListener("error", onErr);
+      resolve({ code, tests: false });
+    };
+    const onErr = (e) => { e.preventDefault(); post("stderr", String(e.error?.message || e.message) + "\n"); finish(2); };
+    addEventListener("error", onErr);
+    console.log = (...a) => post("stdout", a.join(" ") + "\n");
+    console.error = console.warn = (...a) => { post("stderr", a.join(" ") + "\n"); if (/^(panic|fatal error|runtime error)/.test(String(a[0]))) setTimeout(() => finish(2)); };
+    globalThis.__goExit = finish;
+    // tell us when main returns (GopherJS keeps that flag private)
+    (0, eval)(js.replace("$synthesizeMethods();", "globalThis.__goFlush = $flushConsole; $synthesizeMethods();").replace("$mainFinished = true;", "$mainFinished = true; globalThis.__goExit(0);"));
+  });
+}
+
 // ============================== SQL ==============================
 const loadSQL = once(async () => {
   post("info", "Loading SQLite (first run only)…\n");
@@ -405,7 +439,7 @@ window.addEventListener("message", async (e) => {
   currentId = msg.id;
   let result = { code: 1, tests: false };
   try {
-    const run = { python: runPython, javascript: runJS, typescript: runTS, sql: runSQL }[msg.lang];
+    const run = { python: runPython, javascript: runJS, typescript: runTS, sql: runSQL, go: runGo }[msg.lang];
     if (!run) throw new Error(`Unsupported language: ${msg.lang}`);
     result = await run(msg);
   } catch (err) {

@@ -153,6 +153,18 @@ body { --paper: #fbfaf7; --ink: #1f2328; --ink2: #57606a; --code-paper: #f3f2ee;
 body.theme-sepia { --paper: #f4ecd8; --ink: #3e2f1e; --ink2: #6b5a43; --code-paper: #ebe1c8; --code-ink: #3e2f1e; --link: #9a4a10; }
 body.theme-dark { --paper: #1e2029; --ink: #dfe1e7; --ink2: #9aa1b2; --code-paper: #16171f; --code-ink: #d4d4d4; --link: #ff9a66; }
 body.theme-sepia .page { background: #f4ecd8; }
+/* e-ink: matte grey paper, near-black ink, no colour, no glow, no motion; the app around it goes paper too */
+body.theme-eink { --paper: #ebeae4; --ink: #111; --ink2: #3c3c38; --code-paper: #e2e1da; --code-ink: #111; --link: #111;
+  --bg: #e2e1da; --bg2: #ebeae4; --bg3: #d8d7cf; --line: #a9a8a0; --fg: #111; --fg2: #45453f; --accent: #111; --accent2: #333; --code-bg: #e2e1da; color-scheme: light; }
+body.theme-eink .page { background: #ebeae4; box-shadow: 0 0 0 1px #c4c3bb; }
+body.theme-eink *, body.theme-eink *::before, body.theme-eink *::after { transition: none !important; animation: none !important; box-shadow: none !important; text-shadow: none !important; backdrop-filter: none !important; }
+body.theme-eink .flow-col { font-weight: 450; -webkit-font-smoothing: auto; }
+body.theme-eink .flow-col a { text-decoration: underline; }
+body.theme-eink .flow-col img, body.theme-eink .flow-col svg, body.theme-eink .flow-col pre, body.theme-eink .chip { filter: grayscale(1); }
+body.theme-eink .ib.on, body.theme-eink #toc-tree li.current > div, body.theme-eink .side-list mark { background: rgba(0, 0, 0, .1); }
+body.theme-eink .primary, body.theme-eink .chip button.go, body.theme-eink #code-handle { color: #ebeae4; }
+body.theme-eink .cblock.hover, body.theme-eink .cblock.active, body.theme-eink .flow-col pre.active { background: rgba(0, 0, 0, .04); outline: 1.5px solid #111; }
+body.theme-eink #narr, body.theme-eink .note-pop, body.theme-eink #settings, body.theme-eink .pop { background: #ebeae4; border-color: #8f8e86; }
 body.theme-sepia .page .pnum { color: #8a7b62; }
 
 /* ---------- reflowable books (EPUB, Markdown, HTML, text) ---------- */
@@ -227,11 +239,11 @@ mark.search-hit { background: rgba(255, 140, 0, .5); color: inherit; animation: 
 #note-text { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; resize: vertical; }
 .pop .row { display: flex; align-items: center; gap: 6px; }
 .pop .sp { flex: 1; }
-#settings { position: fixed; right: 12px; top: 54px; z-index: 60; background: #2b2e3d; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); display: flex; }
+#settings { position: fixed; right: 12px; top: 54px; max-height: calc(100dvh - 66px); overflow: auto; overscroll-behavior: contain; z-index: 60; background: #2b2e3d; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); display: flex; }
 #settings[hidden] { display: none; }
 #settings h3 { margin: 6px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--fg2); }
 #settings .tb { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; font-weight: 600; }
-#settings .t-light { background: #fbfaf7; color: #1f2328; } #settings .t-sepia { background: #f4ecd8; color: #3e2f1e; } #settings .t-dark { background: #1e2029; color: #dfe1e7; }
+#settings .t-light { background: #fbfaf7; color: #1f2328; } #settings .t-sepia { background: #f4ecd8; color: #3e2f1e; } #settings .t-dark { background: #1e2029; color: #dfe1e7; } #settings .t-eink { background: #e9e8e2; color: #111; font-family: Georgia, serif; }
 #settings .tb.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 #settings .val { min-width: 44px; text-align: center; color: var(--fg2); }
 #set-relay { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
@@ -365,7 +377,11 @@ body.code-off .flow-col pre.codeblock { cursor: auto; }
   #main { transition: top .22s ease; }
 
   /* pages and text */
-  #viewer { padding: 8px 0 90px; -webkit-overflow-scrolling: touch; }
+  html, body { touch-action: pan-x pan-y; }
+  #viewer { padding: 0 0 90px; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+  #viewer.cropped { overflow-x: hidden; display: flex; flex-direction: column; align-items: flex-start; }
+  #viewer.cropped .page { flex-shrink: 0; }
+  #viewer.cropped .page { box-shadow: none; }
   .page { margin-bottom: 8px; }
   .page .pnum { display: none; }
   .flow-col { padding: 22px 20px 110px; }
@@ -392,7 +408,7 @@ body.code-off .flow-col pre.codeblock { cursor: auto; }
   .p-tabs a { padding: 8px 0; }
   .ed .hl, .ed .ta, .ed .gutter, .mono { font-size: 13px; }
   #p-cmd { font-size: 16px; } /* 16px stops iOS zooming into the field */
-  #settings { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 16px 16px 0 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 80vh; overflow: auto; z-index: 46; animation: in-up .22s ease; }
+  #settings { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 16px 16px 0 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 85dvh; overflow: auto; z-index: 46; animation: in-up .22s ease; }
   @keyframes in-up { from { transform: translateY(100%); } }
   #settings::before { content: ""; align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin-bottom: 4px; }
   #settings .seg button, #settings .tb { padding: 10px 8px; }
@@ -467,3 +483,10 @@ body.narrating #btn-listen { background: color-mix(in srgb, var(--accent) 22%, t
   body.narrating #pager, body.narrating #bar .group:not(#pager) { display: none !important; }
   body.narrating.chrome-hidden #narr { transform: translateX(-50%); }
 }
+
+/* footnote bubble */
+.note-pop { position: fixed; z-index: 60; max-height: 50vh; overflow: auto; padding: 12px 14px; border-radius: 12px; background: var(--bg2); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); font-size: 15px; line-height: 1.5; animation: note-in .14s ease-out; }
+.note-pop > * { margin: 0; }
+.note-pop p + p { margin-top: .6em; }
+@keyframes note-in { from { opacity: 0; transform: translateY(4px); } }
+#viewer.flow [data-note=ref], #viewer.flow sup a[data-target] { cursor: pointer; text-decoration: none; padding: 0 2px; }
