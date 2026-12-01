@@ -6,6 +6,10 @@ always-read file stays small. Grep it; do not read it whole.
 One line per claim: `- STATUS · area · what · evidence · ref`.
 
 ## Unseen
+- UNSEEN · mobile · swipe/pinch/Pages mode on a real phone (iOS gesturestart, Android Chrome) · emulation only · 2026-12-01c
+- UNSEEN · footnotes · PDF detection beyond Learning Go; EPUBs with real epub:type notes · one PDF + synthetic HTML · 2026-12-01c
+- UNSEEN · go · GopherJS → Compiler Explorer fallback on a book generics example via the Run button · fallback path not run end to end · D11
+- UNSEEN · narration · Kokoro garble cause (assumed mobile GPU) · user report only · D12
 - UNSEEN · epub · real publisher EPUBs (O'Reilly, Manning, Pragmatic) · only a synthetic EPUB tested · D3
 - UNSEEN · pdf · books other than Learning Go · one PDF tried · D3
 - UNSEEN · relay · tools/kodread-relay.js (Go + IA EPUB/PDF fetch) · never deployed · D7
@@ -17,6 +21,12 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Failed
 
 ## Verified
+- VERIFIED · mobile · phone PDF margins trimmed (Learning Go, 4 px page gap), pinch → 213 %, Pages mode one page/screen, swipe + edge tap turn · Playwright iPhone 13 / Pixel 7 · 2026-12-01c
+- VERIFIED · layout · desktop Scroll unchanged; Pages turns on wheel and ArrowDown · Playwright 1366×800 · 2026-12-01c
+- VERIFIED · footnotes · HTML sup/noteref bubbles without jumping; Learning Go p.174 marker → note bubble; narration skips marker + note · Playwright · 2026-12-01c
+- VERIFIED · go · GopherJS 1.9 s first / 0.16 s after; gc-worded unused error; panic + deadlock exit 2 · Playwright · D11
+- VERIFIED · eink · e-ink theme incl. greyscale PDF recolour; settings scrolls in a 500 px window · Playwright desktop · 2026-12-01c
+- VERIFIED · deploy · live site serves sw kodread-v7 (6a30f1c) · curl · 2026-12-01c
 - VERIFIED · narration · Kokoro fp32 WebGPU reads P&P ch. I, word highlight advances, rail + wash visible; 10.6 s audio in 2.5 s; Piper 8.2 s in 1.6 s · user's Chrome (NVIDIA Pascal) · D9
 - VERIFIED · ui · phone layout: tabs, TOC drawer, settings sheet, back-button closes drawers then book, </> drawer, Go run 2.3 s · Playwright iPhone 13 emulation · 2026-12-01b
 - VERIFIED · offline · SW active; offline reload lists books and opens one; node runs offline, Python shows the offline message · Playwright · D8
