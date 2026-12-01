@@ -38,3 +38,11 @@ or has not been seen working goes in `docs/VERIFY.md`. Keep it under
   third-party code) vs the relay vs leaving it.
 - Try real publisher EPUBs and another PDF book; fix detection gaps.
 - Optional: per-voice download management (list and delete cached voices).
+- **Cloud voices (planned, opt-in):** a `/tts` route in `tools/kodread-relay.js`
+  using Cloudflare Workers AI (Deepgram Aura) on the free plan.
+  - It returns audio files, so screen-off playback and the highlight keep working.
+  - It sends book text to Cloudflare, so it stays an opt-in exception to D1;
+    record a decision.
+  - Measure what the free daily limit covers before relying on it.
+  - Alternatives: Edge's "Online (Natural)" device voices (already work, Edge only),
+    or the Google Cloud TTS free tier (about 1M chars/month, needs billing and a key in the relay).
