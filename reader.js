@@ -909,7 +909,7 @@ $("#p-original").onclick = () => {
 // a sandboxed iframe has an opaque origin, which service workers don't serve.
 {
   const f = $("#sandbox");
-  fetch("sandbox.js").then((r) => (r.ok ? r.text() : Promise.reject()))
+  fetch("sandbox.js", { cache: "no-cache" }).then((r) => (r.ok ? r.text() : Promise.reject()))
     .then((src) => { f.srcdoc = `<!doctype html><meta charset="utf-8"><script>${src.replace(/<\/script/gi, "<\\/script")}<\/script>`; })
     .catch(() => { f.src = "sandbox.html"; });
 }
@@ -1656,6 +1656,7 @@ $("#btn-open").onclick = $("#btn-open2").onclick = () => $("#file").click();
 $("#file").onchange = (e) => { addFile(e.target.files[0]); e.target.value = ""; };
 function closeBook() {
   stopNarration();
+  $("#flow-mask")?.remove();
   if (doc) { doc.destroy(); doc = null; }
   closePanel();
   closeLayers();
@@ -1923,7 +1924,7 @@ $("#code-handle").onclick = () => (lastFull ? openFull(lastFull) : openTerminal(
 {
   let lastY = 0;
   viewer.addEventListener("scroll", () => {
-    if (!mobile.matches) return;
+    if (!mobile.matches || paged()) return; // pages: only a tap in the middle shows/hides the bars
     const y = viewer.scrollTop, dy = y - lastY;
     if (Math.abs(dy) < 12) return;
     document.body.classList.toggle("chrome-hidden", dy > 0 && y > 80);
@@ -2003,6 +2004,7 @@ for (const b of document.querySelectorAll("[data-layout-btn]")) b.onclick = () =
   ls.set("kodread:layout", layout);
   applyLayout();
   if (kind === "pdf" && doc) zoomTo(fit ? "fit" : scale);
+  updateFlowMask();
 };
 applyLayout();
 // narration keeps its place by turning pages instead of scrolling
@@ -2014,9 +2016,53 @@ narrator.onFollow = (r) => {
   if (pg) goToPage(+pg.dataset.num); else viewer.scrollTop += b.top - v.top - 16;
   return true;
 };
+// reflowable books in pages mode: turn by whole lines, so no line is ever cut in half
+function lineAt(y) {
+  const c = flow?.col.getBoundingClientRect();
+  if (!c) return null;
+  // the text line crossing height y: look at the text of the block element there
+  for (const x of [c.left + c.width * 0.3, c.left + c.width * 0.6, c.left + 40]) {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !flow.col.contains(el)) continue;
+    const block = el.closest(BLOCKS) || el;
+    const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    const r = document.createRange();
+    let n;
+    while ((n = w.nextNode())) {
+      r.selectNodeContents(n);
+      for (const q of r.getClientRects()) if (q.height > 0 && q.top < y && q.bottom > y) return q;
+    }
+  }
+  return null;
+}
+function flowTurn(dir) {
+  const v = viewer.getBoundingClientRect();
+  if (dir > 0) {
+    // the part-visible line at the bottom starts the next page; in a gap between paragraphs nothing is cut
+    const cut = lineAt(v.bottom - 2);
+    const to = cut && cut.top > v.top + 40 ? cut.top - 2 : v.bottom - 2;
+    viewer.scrollTop += to - v.top;
+  } else {
+    viewer.scrollTop -= viewer.clientHeight - 14;
+    const cut = lineAt(v.top + 2);
+    if (cut && cut.top < v.top) viewer.scrollTop += cut.bottom - v.top;
+  }
+  updateFlowMask();
+}
+function updateFlowMask() {
+  let m = $("#flow-mask");
+  if (!(kind === "flow" && paged() && book)) { m?.remove(); return; }
+  const v = viewer.getBoundingClientRect(), cut = lineAt(v.bottom - 2);
+  if (!m) { m = document.createElement("div"); m.id = "flow-mask"; document.body.appendChild(m); }
+  const top = cut && cut.top > v.top + 40 ? cut.top - 2 : v.bottom;
+  Object.assign(m.style, { left: `${v.left}px`, width: `${v.width}px`, top: `${top}px`, height: `${Math.max(0, v.bottom - top)}px` });
+}
+viewer.addEventListener("scroll", () => { cancelAnimationFrame(updateFlowMask.raf); updateFlowMask.raf = requestAnimationFrame(updateFlowMask); }, { passive: true });
+new ResizeObserver(() => requestAnimationFrame(updateFlowMask)).observe(viewer);
+$("#main").addEventListener("transitionend", updateFlowMask);
 function turnPage(dir) {
   turnPage.at = performance.now();
-  if (kind === "flow") viewer.scrollBy({ top: dir * (viewer.clientHeight - 32) });
+  if (kind === "flow") flowTurn(dir);
   else if (pages.length) goToPage(currentPage + dir);
   if (theme !== "eink") viewer.animate([{ transform: `translateX(${dir * 36}px)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
@@ -2024,6 +2070,14 @@ function turnPage(dir) {
 // offline: cache the app with a service worker (not on localhost while developing)
 if ("serviceWorker" in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).has("sw")) {
   navigator.serviceWorker?.register("sw.js").catch((e) => console.warn("[kodread] offline cache", e));
+  // a new version took over: this tab still runs the old code until it reloads
+  if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const t = document.createElement("button");
+    t.className = "toast update";
+    t.textContent = "Kodread was updated · tap to reload";
+    t.onclick = () => location.reload();
+    document.body.appendChild(t);
+  }, { once: true });
 }
 addEventListener("offline", () => toast("You're offline. Your books still work; running Go/C/Java needs the internet."));
 

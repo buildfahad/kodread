@@ -6,7 +6,7 @@
 //   cover images from book sites: cache first
 //   everything else (Compiler Explorer, searches, downloads): straight to the network
 
-const VERSION = "kodread-v7";
+const VERSION = "kodread-v8";
 const APP = `${VERSION}-app`, CDN = `${VERSION}-cdn`, COVERS = "kodread-covers";
 const CORE = [
   "./", "index.html", "reader.css", "reader.js", "manifest.webmanifest", "sandbox.html", "sandbox.js",
@@ -41,7 +41,8 @@ self.addEventListener("fetch", (e) => {
 async function appFile(req, e) {
   const cache = await caches.open(APP);
   const key = req.mode === "navigate" ? "index.html" : req;
-  const net = fetch(req).then((res) => {
+  // no-cache: always ask the server (a cheap 304 if unchanged), never the browser's 10-minute HTTP cache
+  const net = fetch(req, { cache: "no-cache" }).then((res) => {
     if (res.ok) e.waitUntil(cache.put(key, res.clone()));
     return res;
   });

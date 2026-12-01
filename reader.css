@@ -178,6 +178,13 @@ body.theme-sepia .page .pnum { color: #8a7b62; }
 .flow-col img, .flow-col svg { max-width: 100%; height: auto; display: block; margin: 1em auto; border-radius: 4px; }
 body.theme-dark .flow-col img { filter: brightness(.9); }
 .flow-col blockquote { margin: 1em 0; padding: .2em 1em; border-left: 3px solid color-mix(in srgb, var(--ink) 25%, transparent); color: var(--ink2); }
+.flow-col blockquote blockquote { padding: 0 0 0 .7em; }
+.flow-col blockquote.bq-long { margin: 1em 0; padding: 0; border: 0; color: inherit; }
+.flow-col { overflow-wrap: break-word; }
+.flow-col img, .flow-col svg, .flow-col video { max-width: 100%; height: auto; }
+.flow-col table { display: block; max-width: 100%; overflow-x: auto; }
+/* pages, reflowable books: the part-visible last line is hidden until the next page */
+#flow-mask { position: fixed; z-index: 3; background: var(--paper); pointer-events: none; }
 .flow-col table { border-collapse: collapse; margin: 1em 0; font-size: .9em; display: block; overflow-x: auto; }
 .flow-col th, .flow-col td { border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); padding: .35em .6em; }
 .flow-col :not(pre) > code { font-family: var(--mono); font-size: .86em; background: var(--code-paper); color: var(--code-ink); padding: .1em .35em; border-radius: 4px; }
@@ -500,3 +507,4 @@ body.narrating #btn-listen { background: color-mix(in srgb, var(--accent) 22%, t
 body.theme-sepia #viewer.paged.cropped { background: #f4ecd8; }
 body.theme-dark #viewer.paged.cropped { background: rgb(30, 32, 41); }
 body.theme-eink #viewer.paged.cropped { background: #ebeae4; }
+.toast.update { cursor: pointer; font: inherit; color: var(--fg); z-index: 80; }
