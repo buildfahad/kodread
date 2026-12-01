@@ -8,13 +8,22 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Unseen
 - UNSEEN · epub · real publisher EPUBs (O'Reilly, Manning, Pragmatic) · only a synthetic EPUB tested · D3
 - UNSEEN · pdf · books other than Learning Go · one PDF tried · D3
-- UNSEEN · go · relay worker (tools/go-relay.js) · never deployed · D1
-- UNSEEN · ui · phone-sized layout · desktop viewport only · 2026-12-01a
+- UNSEEN · relay · tools/kodread-relay.js (Go + IA EPUB/PDF fetch) · never deployed · D7
+- UNSEEN · narration · on a real phone: Piper speed, screen-off playback, lock-screen controls · desktop only · D9
+- UNSEEN · narration · device voices (speechSynthesis), PDF narration, "▶ Read" from a selection · not run · D9
+- UNSEEN · narration · offline after the first voice download · not run · D9
 - UNSEEN · darkmode · recolour speed at devicePixelRatio 2 · tests at DPR 1 · D3
 
 ## Failed
 
 ## Verified
+- VERIFIED · narration · Kokoro fp32 WebGPU reads P&P ch. I, word highlight advances, rail + wash visible; 10.6 s audio in 2.5 s; Piper 8.2 s in 1.6 s · user's Chrome (NVIDIA Pascal) · D9
+- VERIFIED · ui · phone layout: tabs, TOC drawer, settings sheet, back-button closes drawers then book, </> drawer, Go run 2.3 s · Playwright iPhone 13 emulation · 2026-12-01b
+- VERIFIED · offline · SW active; offline reload lists books and opens one; node runs offline, Python shows the offline message · Playwright · D8
+- VERIFIED · discover · SE popular/search/add (EPUB), IA search/add (text copy), back returns to Discover · Playwright · D7
+- VERIFIED · code-mode · novel + Marc Lou PDF code-off; Go EPUB/Learning Go code-on; Off hides chips · Playwright · D6
+- VERIFIED · sharpness · PDF canvas px ratio 1.00/1.50/2.00 for Normal/Sharp/Extra · Playwright · 2026-12-01b
+- VERIFIED · deploy · kodread.buildfahad.dev serves sw kodread-v5, HTTPS enforced · curl + gh api · D10
 - VERIFIED · panel · VS Code layout: Run writes ~/examples/<slug>/main.<ext> and runs it in a persistent terminal; typed commands (cd, ls, head, go run) work there; book version shows read-only · Playwright on Learning Go p.120/121 · 2026-12-01a
 - VERIFIED · pdf · pages re-fit when the code panel opens/closes (no overflow) · Playwright, viewer 1310→606→1310 px · 2026-12-01a
 - VERIFIED · deploy · live GitHub Pages site: EPUB suite (sanitising, split listing 10/20/30, Python, search, highlight + bookmark after reload) and Learning Go p.120 `2 1` + p.121 `>>>` · Playwright against https://buildfahad.github.io/kodread/ · D1

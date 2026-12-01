@@ -5,19 +5,36 @@ status, blockers and next steps only. History goes to `docs/sessions/`; what has
 or has not been seen working goes in `docs/VERIFY.md`. Keep it under
 ~2500 tokens; `/cairn:log` maintains it.
 
-**Updated:** 2026-12-01 · **Last session:** 2026-12-01a
+**Updated:** 2026-12-01 · **Last session:** 2026-12-01b
 
 ## Status
-- **Kodread** (renamed from Forge Reader, D4). Live at https://buildfahad.github.io/kodread/ (GitHub Pages from `main` of the public repo buildfahad/kodread). Commits use the GitHub noreply email.
-- Runs: Python/JS/TS/SQL in the browser; Go/C/C++/Rust/Java/… on Compiler Explorer (D1). Go is slow there (10–30 s new code).
-- Terminal: simulated bash, real git, go build/run/test (D2).
-- Formats: PDF, EPUB, Markdown, HTML, text. Search, bookmarks, highlights + notes, light/sepia/dark (D3).
+- **Kodread** is live at https://kodread.buildfahad.dev (D10). GitHub Pages
+  serves `main` of the public repo buildfahad/kodread; commits use the GitHub
+  noreply email.
+- **A general reader:** PDF, EPUB, Markdown, HTML and text (D3). Code tools
+  appear only in books that have code (D6).
+- **Running code:** Python/JS/TS/SQL in the sandbox (srcdoc, D8);
+  Go/C/Rust/Java/… on Compiler Explorer (D1). Go is slow: 10–30 s for new
+  code.
+- **Terminal:** simulated bash, real git, `go` (D2). The editor sits above
+  the terminal, with the prompt inline.
+- **Library and Discover:** Standard Ebooks and the Internet Archive (D7).
+- **Offline:** PWA, service worker `kodread-v5` (D8). JS and the shell work
+  offline; the other languages need the internet.
+- **Phones:** drawers, the back button and the `</>` code drawer.
+- **Narration:** Kokoro on WebGPU, Piper on the CPU, or device voices (D9).
+- **Settings:** text sharpness.
 
 ## Blocked
-- Nothing blocked on the user.
+- **The relay** (`tools/kodread-relay.js`): the user hasn't deployed it.
+  Without it, Go stays slow and Discover can't download Internet Archive
+  EPUB/PDF files.
 
 ## Next
-- Go runs are slow (Compiler Explorer: 20–30 s for new code; gccgo can't execute there). The user declined downloading a Go toolchain. Candidate: GopherJS in the browser from jsDelivr (`@live-codes/go2js@0.5.3`, ~5 MB + packages, real goimports). Untested: the permission check blocked running it until the user OKs loading third-party code. Check its Go version (`slices`, `min` need 1.21).
+- Try narration on a real phone: Piper speed, screen-off playback,
+  lock-screen controls. Also try it in a PDF.
+- **Go speed, the user's open choice:** GopherJS from jsDelivr
+  (`@live-codes/go2js@0.5.3`, untested, needs the user's OK to load
+  third-party code) vs the relay vs leaving it.
 - Try real publisher EPUBs and another PDF book; fix detection gaps.
-- Optional: deploy tools/go-relay.js and document it with screenshots.
-- Mobile layout pass (panel as a bottom sheet).
+- Optional: per-voice download management (list and delete cached voices).
