@@ -758,7 +758,9 @@ async function prepare(full, lang) {
   if (lang === "go") {
     const p = prepareGo(full.text, full.flow ? flow.contextFor(full, "go") : await contextFor(full, "go"));
     const withImports = goFixImports(p.code);
-    if (withImports !== p.code && /^import/m.test(withImports)) p.notes.push("added the <b>imports</b>");
+    const paths = (src) => [...src.matchAll(/^import\s*(?:\(([\s\S]*?)\)|((?:\w+\s+)?"[^"]+"))/gm)].flatMap((m) => [...(m[1] ?? m[2]).matchAll(/"([^"]+)"/g)].map((q) => q[1]));
+    const before = new Set(paths(p.code));
+    if (paths(withImports).some((x) => !before.has(x))) p.notes.push("added the <b>imports</b>");
     p.code = withImports;
     return p;
   }

@@ -6,6 +6,7 @@ always-read file stays small. Grep it; do not read it whole.
 One line per claim: `- STATUS · area · what · evidence · ref`.
 
 ## Unseen
+- UNSEEN · share · X card preview of kodread.buildfahad.dev after deploy · needs X's card fetch · 2026-12-03
 - UNSEEN · pwa · "updated · tap to reload" toast in a long-lived tab · needs a real version change · 2026-12-01d
 - UNSEEN · flow · Pages-mode whole-line turns on a real phone / with narration following · emulation only · 2026-12-01d
 - UNSEEN · mobile · swipe/pinch/Pages mode on a real phone (iOS gesturestart, Android Chrome) · emulation only · 2026-12-01c
@@ -23,6 +24,8 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Failed
 
 ## Verified
+- VERIFIED · share · og/twitter summary_large_image tags + og.png (real screenshot, sample Markdown Go book prints `sum of squares: 29`) · Playwright 1200×630 · 2026-12-03
+- VERIFIED · go · "added the imports" note only when a package is really added (not when `import "fmt"` is regrouped) · Playwright, both cases · 2026-12-03
 - VERIFIED · epub · Dracula (Standard Ebooks) narrowest paragraph 208 → 315 px on Pixel 7, nothing overflows · Playwright · 2026-12-01d
 - VERIFIED · flow · Pages mode: 25 forward + 1 back turns, no line cut at top or mask edge · Playwright Pixel 7 · 2026-12-01d
 - VERIFIED · go · Run button on Learning Go p.119–120 uses GopherJS on the live site, 1.6 s, no Compiler Explorer requests · Playwright · D11

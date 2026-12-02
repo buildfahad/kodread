@@ -2,6 +2,10 @@
 
 A book reader for your browser that can also run the code in coding books.
 
+**Try it: [kodread.buildfahad.dev](https://kodread.buildfahad.dev)**. Open a book you have, or add a free one from Discover.
+
+![Kodread running a Go example from a book: the listing on the left, the editor and its output on the right](og.png)
+
 Open a PDF, EPUB, Markdown, HTML or text file. Any book reads normally, with a table of contents, search, bookmarks, highlights, notes, themes, and a choice of font. In a coding book, every code block also gets a **▶ Run** button. The example opens in an editor beside the page, and its output shows underneath. There's also a terminal with a simulated bash, real git, and `go build` / `go run` / `go test`.
 
 The code tools appear only once Kodread finds real code in the book, so novels and other books stay clean. You can force them on or off for each book in ⚙ Settings.
@@ -43,8 +47,10 @@ It's a static website: no server, no account, no install. Your books, notes and 
 **Reading**
 - Table of contents, search inside the book, bookmarks.
 - **Highlights in 4 colours with notes:** select text to make one. Highlights stored in the PDF itself show up too, with their notes.
-- **Light, sepia and dark themes.** On PDFs the pages are recoloured, not inverted: text and code keep their colours, photos are left alone, and diagrams on white don't turn into white boxes.
-- Font size and line width for EPUB, Markdown, HTML and text. Zoom for PDFs.
+- **Light, sepia, dark and e-ink themes.** On PDFs the pages are recoloured, not inverted: text and code keep their colours, photos are left alone, and diagrams on white don't turn into white boxes.
+- Font size and line width for EPUB, Markdown, HTML and text. Zoom for PDFs, with a text sharpness setting.
+- **Footnotes:** tap a note marker to read the note in a bubble, without losing your place.
+- **Scroll or Pages:** read as one long scroll, or turn page by page with a swipe, an edge tap or the arrow keys (the default on phones).
 - Your place in every book is remembered.
 
 ## How code runs
@@ -54,11 +60,12 @@ It's a static website: no server, no account, no install. Your books, notes and 
 | Python | [Pyodide](https://pyodide.org) (CPython in WebAssembly), in your browser |
 | JavaScript, TypeScript | your browser, in a sandboxed frame; TypeScript is type-checked with the real compiler |
 | SQL | SQLite ([sql.js](https://sql.js.org)), in your browser |
-| Go, C, C++, Rust, Java, Kotlin, C#, Swift, Zig, Haskell, Ruby, Dart, Scala, … | [Compiler Explorer](https://godbolt.org) (godbolt.org) |
+| Go | [GopherJS](https://github.com/gopherjs/gopherjs), in your browser, in about a second; Compiler Explorer for what GopherJS can't do (generics, newer packages, stdin, networking, tests) |
+| C, C++, Rust, Java, Kotlin, C#, Swift, Zig, Haskell, Ruby, Dart, Scala, … | [Compiler Explorer](https://godbolt.org) (godbolt.org) |
 
-Compiler Explorer is a free public service: please be considerate. Compiling new Go code there takes 10–30 seconds, and running the same code again is instant.
+Compiler Explorer is a free public service: please be considerate. Compiling new code there can take 10–30 seconds, and running the same code again is instant.
 
-**Relay (optional).** `tools/kodread-relay.js` is a tiny Cloudflare Worker (free plan). It makes Go builds take about 1 second through the Go Playground, and lets Discover download EPUB/PDF copies from the Internet Archive, which browsers can't fetch directly. Deploy it, then paste its URL into ⚙ Settings → *Relay*.
+**Relay (optional).** `tools/kodread-relay.js` is a tiny Cloudflare Worker (free plan). It sends Go code that can't run in the browser to the Go Playground, so it builds in about 1 second instead of 10–30, and lets Discover download EPUB/PDF copies from the Internet Archive, which browsers can't fetch directly. Deploy it, then paste its URL into ⚙ Settings → *Relay*.
 
 ## Run it
 
