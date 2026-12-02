@@ -24,6 +24,7 @@ One line per claim: `- STATUS · area · what · evidence · ref`.
 ## Failed
 
 ## Verified
+- VERIFIED · home · GitHub link: header button (desktop) + footer line (desktop and phone) · Playwright 1280×800 + Pixel 7 · 2026-12-03
 - VERIFIED · share · og/twitter summary_large_image tags + og.png (real screenshot, sample Markdown Go book prints `sum of squares: 29`) · Playwright 1200×630 · 2026-12-03
 - VERIFIED · go · "added the imports" note only when a package is really added (not when `import "fmt"` is regrouped) · Playwright, both cases · 2026-12-03
 - VERIFIED · epub · Dracula (Standard Ebooks) narrowest paragraph 208 → 315 px on Pixel 7, nothing overflows · Playwright · 2026-12-01d

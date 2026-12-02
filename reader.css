@@ -311,6 +311,11 @@ body.code-off .flow-col pre.codeblock { cursor: auto; }
 .home-head .home-logo { width: 56px; height: 56px; }
 #home .home-head h1 { margin: 0; font-size: 28px; }
 #home .home-head .sub { margin: 2px 0 0; }
+#home .home-head .gh-link { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg2); text-decoration: none; font-size: 13px; }
+#home .home-head .gh-link:hover { color: var(--fg); border-color: var(--fg2); }
+.home-foot { margin: 40px 0 0; text-align: center; font-size: 13px; color: var(--fg2); }
+.home-foot a { color: var(--fg2); text-decoration: underline; text-underline-offset: 3px; }
+.home-foot a:hover { color: var(--fg); }
 .home-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .home-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--fg2); padding: 10px 14px; font-weight: 650; font-size: 15px; cursor: pointer; margin-bottom: -1px; }
 .home-tabs button.on { color: var(--fg); border-bottom-color: var(--accent); }
