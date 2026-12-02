@@ -5,11 +5,12 @@ status, blockers and next steps only. History goes to `docs/sessions/`; what has
 or has not been seen working goes in `docs/VERIFY.md`. Keep it under
 ~2500 tokens; `/cairn:log` maintains it.
 
-**Updated:** 2026-12-01 · **Last session:** 2026-12-01d
+**Updated:** 2026-12-03 · **Last session:** 2026-12-03a
 
 ## Status
-- **Live:** Kodread is at https://kodread.buildfahad.dev (D10).
-  - GitHub Pages serves `main`; the service worker is `kodread-v10`.
+- **Live and launched:** Kodread is at https://kodread.buildfahad.dev (D10). The user posted a launch thread on X on 2026-12-03.
+  - GitHub Pages serves `main`; the service worker is `kodread-v12`.
+  - Link previews use `og.png` (a real screenshot of a sample Go book); the repo has homepage, topics and the same social preview; the home screen links to GitHub.
   - App files are checked with the server on every load, and an open tab offers a reload when a new version arrives.
 - **Books:** a general reader for PDF, EPUB, Markdown, HTML and text (D3).
   - Code tools appear only in books that have code (D6).
@@ -34,6 +35,9 @@ or has not been seen working goes in `docs/VERIFY.md`. Keep it under
   - Go code GopherJS can't build still takes 10–30 s on Compiler Explorer.
 
 ## Next
+- **Launch feedback:** fix books people report broken from the X thread (other PDFs, publisher EPUBs).
+- **Relay for everyone:** the relay URL is per-browser today, so visitors don't benefit. Once the user deploys the Worker, ship its URL as the site default and set `ALLOWED_ORIGIN` to the domain. It helps Go only; Rust/C/Java stay on Compiler Explorer.
+- **If traffic stays very high:** move hosting to Cloudflare Pages (no bandwidth cap); Compiler Explorer rate limits strain first.
 - **Try on a real phone:**
   - Pages/Scroll, swipe, pinch, the trimmed margins;
   - Piper voices; screen-off narration;
