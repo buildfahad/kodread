@@ -1754,7 +1754,8 @@ function pdfBlocks(start) {
       const nodes = ls.flatMap((l) => l.spans.flatMap((sp) => textNodesIn(sp, ".chip")));
       const b = { nodes, joiner: " ", el: page.el, where: `Page ${page.num}` };
       // a theme change redraws the page; remember where these nodes sit in the text layer so they can be found again
-      const all0 = tl ? textNodesIn(tl, ".chip") : [], pos0 = new Map(all0.map((n, k) => [n, k]));
+      const tl0 = page.el.querySelector(".textLayer");
+      const all0 = tl0 ? textNodesIn(tl0, ".chip") : [], pos0 = new Map(all0.map((n, k) => [n, k]));
       const idx = nodes.map((n) => pos0.get(n));
       b.renew = () => { const t2 = page.el.querySelector(".textLayer"); const all = t2 ? textNodesIn(t2, ".chip") : []; return idx.every((k) => k != null) && all.length === all0.length ? idx.map((k) => all[k]) : null; };
       if (startNode) { b.startNode = startNode; b.startOffset = startOffset; startNode = null; }
