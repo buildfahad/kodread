@@ -469,7 +469,8 @@ body.sharp-2 .page canvas { filter: contrast(1.12); }
 ::highlight(narr-word) { background-color: color-mix(in srgb, var(--accent) 30%, transparent); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 body.theme-dark ::highlight(narr-sentence) { background-color: rgba(255, 170, 110, .12); }
 body.theme-dark ::highlight(narr-word) { background-color: rgba(255, 150, 90, .32); color: #fff; }
-.textLayer ::highlight(narr-word), .textLayer ::highlight(narr-sentence) { color: transparent; }
+/* PDF text layer sits over the canvas: its glyphs must stay invisible or the word shows twice (must out-rank the dark rule above) */
+body .textLayer ::highlight(narr-word), body .textLayer ::highlight(narr-sentence), body.theme-dark .textLayer ::highlight(narr-word), body.theme-dark .textLayer ::highlight(narr-sentence) { color: transparent; }
 /* the rail: a slim bar in the margin that glides from sentence to sentence */
 .narr-rail { position: absolute; left: 0; top: 0; width: 3px; height: var(--h); border-radius: 3px; background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 55%, #ffd2a8)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); transform: translate(var(--x), var(--y)); transition: transform .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1); pointer-events: none; z-index: 4; }
 .narr-rail.fresh { transition: none; }
