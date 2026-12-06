@@ -466,7 +466,7 @@ body.sharp-2 .page canvas { filter: contrast(1.12); }
 /* ---------- narration ---------- */
 /* the sentence being read: a soft wash; the spoken word: a warmer glow with an inked underline */
 ::highlight(narr-sentence) { background-color: color-mix(in srgb, var(--accent) 11%, transparent); }
-::highlight(narr-word) { background-color: color-mix(in srgb, var(--accent) 30%, transparent); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+::highlight(narr-word) { background-color: color-mix(in srgb, var(--accent) 30%, transparent); -webkit-text-stroke: .9px currentColor; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 body.theme-dark ::highlight(narr-sentence) { background-color: rgba(255, 170, 110, .12); }
 body.theme-dark ::highlight(narr-word) { background-color: rgba(255, 150, 90, .32); color: #fff; }
 /* PDF text layer sits over the canvas: its glyphs must stay invisible or the word shows twice (must out-rank the dark rule above) */
