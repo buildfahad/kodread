@@ -6,24 +6,26 @@ always-read file stays small. Grep it; do not read it whole.
 One line per claim: `- STATUS · area · what · evidence · ref`.
 
 ## Unseen
+- UNSEEN · narration · device voices on Learning Go (PDF), live site on kodread-v17, theme-redraw `rebind` · pushed, not reloaded or tried · 2026-12-06a
+- UNSEEN · narration · device voices on a real phone · desktop Edge only · D13
+- UNSEEN · narration · "▶ Read" from a selection with device voices · not run · D13
+- UNSEEN · highlight · cloud-session commits a7e2f8f, 779e1df, bf22586 (dark-theme double word, bolder word) · diffs read only · 2026-12-06a
 - UNSEEN · share · X card preview of kodread.buildfahad.dev after deploy · needs X's card fetch · 2026-12-03
 - UNSEEN · pwa · "updated · tap to reload" toast in a long-lived tab · needs a real version change · 2026-12-01d
 - UNSEEN · flow · Pages-mode whole-line turns on a real phone / with narration following · emulation only · 2026-12-01d
 - UNSEEN · mobile · swipe/pinch/Pages mode on a real phone (iOS gesturestart, Android Chrome) · emulation only · 2026-12-01c
 - UNSEEN · footnotes · PDF detection beyond Learning Go; EPUBs with real epub:type notes · one PDF + synthetic HTML · 2026-12-01c
 - UNSEEN · go · GopherJS → Compiler Explorer fallback on a book generics example via the Run button · fallback path not run end to end · D11
-- UNSEEN · narration · Kokoro garble cause (assumed mobile GPU) · user report only · D12
 - UNSEEN · epub · real publisher EPUBs (O'Reilly, Manning, Pragmatic) · only a synthetic EPUB tested · D3
 - UNSEEN · pdf · books other than Learning Go · one PDF tried · D3
 - UNSEEN · relay · tools/kodread-relay.js (Go + IA EPUB/PDF fetch) · never deployed · D7
-- UNSEEN · narration · on a real phone: Piper speed, screen-off playback, lock-screen controls · desktop only · D9
-- UNSEEN · narration · device voices (speechSynthesis), PDF narration, "▶ Read" from a selection · not run · D9
-- UNSEEN · narration · offline after the first voice download · not run · D9
 - UNSEEN · darkmode · recolour speed at devicePixelRatio 2 · tests at DPR 1 · D3
 
 ## Failed
+- FAILED · narration · Kokoro fp32 WebGPU gave a bad clip (23x spike, flat buzz) for the same book text every time; cause unknown; engine removed · measured on Learning Go, live site · D13
 
 ## Verified
+- VERIFIED · narration · device voices: Ava default, speaks, word highlight follows, ends with "Finished." · Edge, test PDF, real click on Listen, local build · 2026-12-06a
 - VERIFIED · home · GitHub link: header button (desktop) + footer line (desktop and phone) · Playwright 1280×800 + Pixel 7 · 2026-12-03
 - VERIFIED · share · og/twitter summary_large_image tags + og.png (real screenshot, sample Markdown Go book prints `sum of squares: 29`) · Playwright 1200×630 · 2026-12-03
 - VERIFIED · go · "added the imports" note only when a package is really added (not when `import "fmt"` is regrouped) · Playwright, both cases · 2026-12-03
