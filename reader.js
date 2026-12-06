@@ -8,7 +8,9 @@ import { imageRects, recolor, THEMES } from "./lib/darkpage.js";
 import { formatOf, openFlow } from "./lib/flowdoc.js";
 import { FlowView } from "./lib/flowview.js";
 import { SOURCES } from "./lib/discover.js";
-import { Narrator, VOICES, hasWebGPU, isPhone } from "./lib/narrator.js";
+import { Narrator, rankVoices } from "./lib/narrator.js";
+// narration used to download voice models (Kokoro, Piper); free the space they took
+if (typeof caches !== "undefined") for (const k of ["kodread-voices", "transformers-cache", "kokoro-voices"]) caches.delete(k).catch(() => {});
 import { showNote, closeNote, flowNote, FLOW_SKIP_BLOCK, flowSkipText, pdfNotes, pdfMarkerAt, pdfSkipSpans } from "./lib/footnotes.js";
 import { pdfCover, imageCover, coverHue } from "./lib/covers.js";
 import { anchor, quoteFromRange, wrapRange, unwrap, findAll, findInText } from "./lib/annotate.js";
@@ -1775,47 +1777,24 @@ function narrState(st) {
   if (st.where != null) $("#narr-where").textContent = st.where;
   if (st.error) { status.textContent = st.error; status.classList.add("err"); } else status.classList.remove("err");
   bar.style.width = "0";
-  if (st.state === "loading") {
-    play.textContent = "…";
-    if (st.progress != null && !st.buffering) { status.textContent = `Loading the ${st.what || "voice"}: ${Math.round(st.progress * 100)}% of ${Math.round((st.total || 0) / 1e6)} MB (downloaded once, then offline)`; bar.style.width = `${st.progress * 100}%`; }
-    else if (!st.error) status.textContent = st.buffering ? "Preparing the next sentence…" : narrator.modelReady ? "Preparing…" : "Starting the voice…";
-  } else if (st.state === "playing") { play.textContent = "❚❚"; play.title = "Pause (Space)"; if (!st.error) status.textContent = narrator.engine === "device" ? "Device voice" : narrator.rtf > 1.05 ? "This device is slow for this voice, so there may be pauses. Try a Natural voice." : narrator.engine === "kokoro" ? "Lifelike voice · keeps playing with the screen off" : "Natural voice · keeps playing with the screen off"; }
+  if (st.state === "playing") { play.textContent = "❚❚"; play.title = "Pause (Space)"; if (!st.error) status.textContent = "Device voice"; }
   else if (st.state === "paused") { play.textContent = "▶"; play.title = "Play (Space)"; if (!st.error) status.textContent = "Paused"; }
   else if (st.state === "idle") { play.textContent = "▶"; if (st.finished) status.textContent = "Finished."; }
 }
-async function fillVoices() {
+function fillVoices() {
   const sel = $("#narr-voice");
   const dev = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : [];
-  const gpu = await hasWebGPU();
-  const key = gpu + ":" + dev.length;
+  const key = String(dev.length);
   if (sel.dataset.key !== key) {
     sel.dataset.key = key;
     sel.textContent = "";
-    const group = (label, engine, disabled) => {
-      const g = document.createElement("optgroup");
-      g.label = label;
-      for (const v of VOICES.filter((v) => v.engine === engine)) { const o = new Option(`${v.name} · ${v.note}`, `${engine}:${v.id}`); o.disabled = disabled; g.appendChild(o); }
-      sel.appendChild(g);
-    };
-    if (!isPhone()) group(gpu ? "Most lifelike (GPU · 326 MB once)" : "Most lifelike (needs a GPU with WebGPU)", "kokoro", !gpu);
-    group("Natural (any device · ~60 MB per voice once)", "piper", false);
-    if (dev.length) {
-      const g = document.createElement("optgroup");
-      g.label = "This device's voices (instant)";
-      const lang = (navigator.language || "en").slice(0, 2);
-      for (const v of dev.filter((v) => v.lang.startsWith(lang)).concat(dev.filter((v) => !v.lang.startsWith(lang))).slice(0, 40)) g.appendChild(new Option(`${v.name} (${v.lang})`, "device:" + v.voiceURI));
-      sel.appendChild(g);
-    }
+    for (const v of rankVoices(dev).slice(0, 40)) sel.appendChild(new Option(`${v.name} (${v.lang})`, v.voiceURI));
   }
-  await narrator.pickEngine();
-  sel.value = narrator.engine === "device" ? "device:" + narrator.deviceVoice : `${narrator.engine}:${narrator.voice}`;
+  if ([...sel.options].some((o) => o.value === narrator.deviceVoice)) sel.value = narrator.deviceVoice;
   $("#narr-speed").value = String(narrator.speed);
 }
 if (typeof speechSynthesis !== "undefined") speechSynthesis.onvoiceschanged = () => !narrUi.hidden && fillVoices();
-$("#narr-voice").onchange = (e) => {
-  const v = e.target.value, k = v.indexOf(":");
-  narrator.setVoice(v.slice(0, k), v.slice(k + 1));
-};
+$("#narr-voice").onchange = (e) => narrator.setDeviceVoice(e.target.value);
 $("#narr-speed").onchange = (e) => narrator.setSpeed(+e.target.value);
 $("#narr-play").onclick = () => (narrator.state === "idle" ? startNarration() : narrator.toggle());
 $("#narr-prev").onclick = () => narrator.prev();

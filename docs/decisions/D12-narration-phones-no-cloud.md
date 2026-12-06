@@ -3,9 +3,9 @@ id: D12
 kind: decision
 date: 2026-12-01
 title: "Kokoro only on computers; no cloud voices for now (Workers AI free tier too small)"
-status: active
+status: superseded
 supersedes: []
-superseded_by: []
+superseded_by: [D13]
 tags: [narration, tts, mobile, cloud]
 files: [lib/narrator.js, reader.js]
 summary: "Phones never offer or download Kokoro (326 MB, garbled after the first clip on a phone GPU); Aura free = ~7k chars/day, so no cloud TTS"

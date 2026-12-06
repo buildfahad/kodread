@@ -17,7 +17,7 @@ It's a static website: no server, no account, no install. Your books, notes and 
 - **Library:** your books as a shelf with covers and progress. Search, sort, and filter by reading, not started, finished, or coding.
 - **Discover:** free books to add in one tap. Standard Ebooks gives you beautifully formatted public-domain classics. The Internet Archive has millions of free texts, as its text copy, or as EPUB/PDF if you set up the relay.
 - **Offline:** once visited, the app works without internet (it's an installable PWA). Books are stored on your device. JavaScript and the terminal (shell, git) work offline too. Go, C, Java, Python, TypeScript and SQL need the internet to run.
-- **Listen:** 🎧 reads the book aloud from where you are (or select text → ▶ Read). The sentence being read is washed in colour, the spoken word is underlined, and a rail in the margin follows along. Voices: Kokoro (most lifelike, on the GPU, 326 MB once), Piper (natural, any device including phones, ~60 MB per voice once), or the device's own voices. Downloaded voices work offline and keep playing with the screen off, with lock-screen controls. Code listings are skipped.
+- **Listen:** 🎧 reads the book aloud from where you are (or select text → ▶ Read). The sentence being read is washed in colour, the spoken word is underlined, and a rail in the margin follows along. It uses your device's own speech voices: instant, nothing to download. Code listings are skipped.
 - **Phones:** bottom tabs on the home screen. While reading, the contents slide in from the left, the code panel from the right (the `</>` tab, or swipe in from the right edge), and settings rise from the bottom. The back button closes them. The bars hide while you read; tap to bring them back.
 
 ## What it does

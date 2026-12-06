@@ -3,9 +3,9 @@ id: D9
 kind: decision
 date: 2026-12-01
 title: "Narration: Kokoro fp32 on WebGPU where a GPU exists, Piper voices on the CPU elsewhere, played through an <audio> element"
-status: active
+status: superseded
 supersedes: []
-superseded_by: []
+superseded_by: [D13]
 tags: [narration, tts, webgpu, mobile]
 files: [lib/narrator.js, lib/narrator-worker.js, reader.js, reader.css, index.html]
 summary: "Kokoro q8 ran 2.5-3.4x slower than real time; fp32 WebGPU 0.23x, Piper 0.19x; <audio> keeps playing screen-off"
