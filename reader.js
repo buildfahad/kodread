@@ -2077,3 +2077,26 @@ applyFlowPrefs();
   }
   showHome();
 })();
+
+// Keep the screen awake while a book is open and the reader is active. The lock is dropped
+// on the library page, when the tab is hidden, and after 10 minutes without any input.
+const wake = { lock: null, idle: 0 };
+async function syncWake() {
+  const want = "wakeLock" in navigator && document.visibilityState === "visible"
+    && !document.body.classList.contains("no-book") && Date.now() - wake.idle < 600000;
+  if (want && !wake.lock) {
+    try {
+      wake.lock = await navigator.wakeLock.request("screen");
+      wake.lock.addEventListener("release", () => { wake.lock = null; });
+    } catch { wake.lock = null; }
+  } else if (!want && wake.lock) {
+    const l = wake.lock; wake.lock = null; l.release().catch(() => {});
+  }
+}
+wake.idle = Date.now();
+for (const ev of ["pointerdown", "keydown", "wheel", "touchstart", "scroll"])
+  addEventListener(ev, () => { const was = Date.now() - wake.idle >= 600000; wake.idle = Date.now(); if (was || !wake.lock) syncWake(); }, { passive: true, capture: true });
+document.addEventListener("visibilitychange", syncWake);
+new MutationObserver(syncWake).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+setInterval(syncWake, 60000);
+syncWake();
